@@ -2,6 +2,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { auditPublic } from './audit-public.mjs';
 import { releaseCheck } from './release-check.mjs';
 
@@ -52,6 +54,33 @@ function versionFiles(version) {
   return files;
 }
 
+// Share the retry decision with tests; importing this file never runs a release.
+export function releasePlan({version, releases, tagExists, runs = []}) {
+  const tag = 'v' + version;
+  if (!stableVersion.test(version)) throw new Error('Invalid stable release version.');
+  if (tagExists) throw new Error(tag + ' already has a tag. Refusing to retarget it.');
+  const matches = releases.filter(release => release.tag_name === tag ||
+    (release.name === 'ScriptForge ' + tag && release.draft && release.tag_name.startsWith('untagged-')));
+  if (matches.length > 1) throw new Error('Ambiguous existing draft. Review it in GitHub.');
+  const draft = matches[0];
+  if (draft && (!draft.draft || draft.prerelease)) throw new Error('Published releases and prereleases cannot be refreshed.');
+  if (runs.some(run => run.status !== 'completed')) throw new Error('An official release workflow is still active. Wait for it to finish before retrying.');
+  return {refreshDraft: Boolean(draft), draftId: draft?.id ?? null};
+}
+export function releaseWorkflowArgs({version, commit, refreshDraft}) {
+  if (!stableVersion.test(version) || !/^[a-f0-9]{40}$/.test(commit) || typeof refreshDraft !== 'boolean') throw new Error('Invalid release dispatch.');
+  return ['workflow', 'run', 'release.yml', '--repo', repository, '--ref', 'main',
+    '-f', 'version=' + version, '-f', 'commit=' + commit, '-f', 'license_reviewed=true',
+    '-f', 'publish=true', '-f', 'refresh_draft=' + refreshDraft, '-f', 'confirmation=ScriptForge v' + version];
+}
+function inspectRelease(version) {
+  const releases = JSON.parse(github('api', '--paginate', '--slurp', 'repos/' + repository + '/releases?per_page=100')).flat();
+  const runs = JSON.parse(github('run', 'list', '--repo', repository, '--workflow', 'release.yml', '--limit', '100', '--json', 'status'));
+  const tagExists = Boolean(git('ls-remote', '--tags', 'origin', 'refs/tags/v' + version)) ||
+    Boolean(git('tag', '--list', 'v' + version));
+  return releasePlan({version, releases, tagExists, runs});
+}
+
 async function main() {
   if (!process.stdin.isTTY || !npm) throw new Error('Run npm run release in an interactive terminal.');
   requireClean();
@@ -76,7 +105,7 @@ async function main() {
   if (!stableVersion.test(previous)) throw new Error('The latest release does not have a stable version tag.');
 
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
-  let version, notesPath, notes;
+  let version, notesPath, notes, plan;
   try {
     const choices = ['patch', 'minor', 'major'];
     console.log('Latest stable release ' + latestTag);
@@ -86,10 +115,7 @@ async function main() {
     version = choice === 'custom' ? (await prompt.question('Enter a stable version (X.Y.Z) ')).trim() : nextVersion(previous, choice);
     if (!stableVersion.test(version) || !newer(version, previous)) throw new Error('Choose a stable version newer than ' + latestTag + '.');
     const tag = 'v' + version;
-    const existing = github('api', '--paginate', 'repos/' + repository + '/releases?per_page=100', '--jq', '.[] | .tag_name');
-    if (existing.split('\n').includes(tag) || git('ls-remote', '--tags', 'origin', 'refs/tags/' + tag)) {
-      throw new Error(tag + ' already has a release, draft, or remote tag. Review it in GitHub before proceeding.');
-    }
+    plan = inspectRelease(version);
     notesPath = 'releases/' + tag + '.md';
     notes = existsSync(notesPath) ? readFileSync(notesPath, 'utf8') : '';
     if (!notes.trim()) {
@@ -99,6 +125,7 @@ async function main() {
     }
     console.log('\n' + branch + ' → ' + repository + ' main\n\n' + notes.trim());
     console.log('\n' + (git('log', '--oneline', remoteHead + '..' + head) || 'No unpublished commits.'));
+    if (plan.refreshDraft) console.log('Retry: refresh unpublished draft ' + plan.draftId + '; replace its outdated assets and rebuild every artifact from the corrected commit.');
     console.log('GitHub Actions will build, verify, tag, and publish ' + tag + '.');
     if ((await prompt.question('Type ScriptForge ' + tag + ' to proceed ')).trim() !== 'ScriptForge ' + tag) return;
   } finally {
@@ -108,6 +135,8 @@ async function main() {
   requireClean();
   const sameCheckout = () => git('rev-parse', 'HEAD') === head && git('symbolic-ref', '--short', 'HEAD') === branch;
   if (!sameCheckout()) throw new Error('The branch changed during review. Start the release again.');
+  const currentPlan = inspectRelease(version);
+  if (currentPlan.draftId !== plan.draftId || currentPlan.refreshDraft !== plan.refreshDraft) throw new Error('Release state changed during review. Start again.');
   const files = versionFiles(version);
   files.set(notesPath, notes);
   for (const [path, content] of files) writeFileSync(path, content);
@@ -131,13 +160,11 @@ async function main() {
   }
   const commit = git('rev-parse', 'HEAD');
   git('push', 'origin', 'HEAD:refs/heads/main');
-  const run = github('workflow', 'run', 'release.yml', '--repo', repository, '--ref', 'main',
-    '-f', 'version=' + version, '-f', 'commit=' + commit, '-f', 'license_reviewed=true',
-    '-f', 'publish=true', '-f', 'refresh_draft=false', '-f', 'confirmation=ScriptForge v' + version);
+  const run = github(...releaseWorkflowArgs({version, commit, refreshDraft:plan.refreshDraft}));
   console.log(run || 'Release workflow dispatched.');
 }
 
-main().catch(error => {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;
 });

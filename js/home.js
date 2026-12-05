@@ -167,7 +167,14 @@ function refreshLibrary() {
 }
 observeSync(state=>{if(state.id!==undoDelete?.id||!undoDelete?.cloud)return;if(state.status==='Sync failed'||state.status==='Conflict detected')$('library-notice-message').textContent='Cloud deletion could not finish: '+(state.error?.message??state.status)+'. Use Undo to restore the library entry and resolve it. ';else if(state.status==='Synced')$('library-notice-message').textContent='Screenplay deleted from the cloud. A local recovery backup is preserved. ';});
 repository.subscribe(()=>{renderedRecords=null;void refreshLibrary();});
-observeAccount(()=>{records=[];renderedRecords=null;render();void refreshLibrary();});
+let libraryOwner=account.user?.uid??null;
+observeAccount(()=>{
+  const owner=account.user?.uid??null;
+  // Token/settings/startup notifications for the same owner must retain the
+  // last successful read. Only an identity change invalidates private cards.
+  if(owner!==libraryOwner){libraryOwner=owner;records=[];renderedRecords=null;render();}
+  void refreshLibrary();
+});
 function returnToLibrary() {
   suspended = false;
   for (const id of ['new-screenplay', 'open-fountain']) $(id).disabled = false;

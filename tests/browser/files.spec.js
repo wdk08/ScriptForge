@@ -109,7 +109,13 @@ test('Home updates when another tab creates, imports and renames scripts without
 
 test('Home refreshes on focus and keeps its existing cards through a temporary read failure', async ({ page, context }) => {
   await fallback(page); await page.goto('/'); await page.locator('#new-screenplay').click();
+  // Reproduce slow startup: the first library read completes before guest Auth
+  // reports its unchanged owner. Release that notification during the read error.
+  let resumeAccount;
+  const accountGate = new Promise(resolve => { resumeAccount = resolve; });
+  await page.route('**/vendor/firebase/sdk.mjs', async route => { await accountGate; await route.continue(); });
   await page.locator('#home').click(); await expect(page.locator('.script-card')).toHaveCount(1);
+  const title = await page.locator('.card-title').textContent();
   await page.evaluate(async () => {
     const { repository } = await import('/js/storage.js');
     const list = repository.list;
@@ -118,8 +124,18 @@ test('Home refreshes on focus and keeps its existing cards through a temporary r
     window.dispatchEvent(new Event('focus'));
   });
   await expect(page.locator('#library-error')).toContainText('Temporary read failure');
+  resumeAccount();
+  await page.evaluate(async () => { const {waitForAccount} = await import('/js/forge-account.js'); await waitForAccount(); });
   await expect(page.locator('.script-card')).toHaveCount(1);
-  await page.evaluate(() => { window.restoreLibraryRead(); window.dispatchEvent(new Event('focus')); });
+  await expect(page.locator('.card-title')).toHaveText(title);
+  await page.evaluate(async () => {
+    window.restoreLibraryRead();
+    const {repository} = await import('/js/storage.js');
+    const [record] = await repository.list();
+    await repository.put({...record, title:'Recovered library refresh'}, record.revision);
+    window.dispatchEvent(new Event('focus'));
+  });
   await expect(page.locator('#library-error')).toBeHidden();
   await expect(page.locator('.script-card')).toHaveCount(1);
+  await expect(page.locator('.card-title')).toHaveText('Recovered library refresh');
 });
