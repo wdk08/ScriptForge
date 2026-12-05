@@ -1,3 +1,9 @@
+import {createWritingStore} from './writing-storage.js';
+import {forgeEnvironment} from './forge-config.js';
+import {account,initializeAccount} from './forge-account.js';
+import {setupCloudEditor} from './forge-projects.js';
+import {publishingDialog} from './forge-publish.js';
+import {setupSelectionHighlight} from './selection-highlight.js';
 import { affectedPageCount, confirmLargeDeletion } from './large-deletion.js';
 import { deletionThreshold } from './writing-preferences.js';
 import { setupProfanityAnalyzer, setupWritingRules } from './writing-tools.js';
@@ -8,7 +14,7 @@ import {setupWritingStatistics} from './writing-statistics.js';
 import { flushForUpdate } from './update-safety.js';
 import { setupEditorFeatures } from './editor-features.js';
 import { setupActiveElement } from './active-element.js';
-import { backups } from './backups.js';
+import { backups as localBackups, BackupService, IndexedDBBackupStore } from './backups.js';
 import { setupTitlePage } from './title-page.js';
 import { setupSceneAutocomplete } from './scene-autocomplete.js';
 import { setupToolbarMenus } from './toolbar-menus.js';
@@ -22,7 +28,7 @@ import { createMeasurer, layoutUnits, paginate, updateMeasuredPages } from './pa
 import { ensureScreenplayFonts } from './screenplay-format.js';
 import { renderPages, invalidateNativeEdit } from './renderer.js';
 import { readSelection, restoreSelection, adjacentCaret, domPoint, verticalCaret } from './selection.js';
-import { libraryRepository as repository, openMigratedOriginal } from './managed-library.js';
+import { libraryRepository as localRepository, openMigratedOriginal } from './managed-library.js';
 import { isDesktop } from './desktop.js';
 import { fileService, fountainFilename } from './files.js';
 import { DocumentSession, draftRecord, fountainForSaving } from './session.js';
@@ -31,9 +37,18 @@ import { createDraft, importManagedFile } from './library.js';
 import { exportPDF } from './pdf-export.js';
 import { setupVoiceLibrary } from './voice-library.js';
 import { setupTableRead } from './table-read.js';
+let repository=localRepository,backups=localBackups,cloudOwner=null;
+if(new URLSearchParams(location.search).has('cloud')){
+ await initializeAccount();
+ if(!account.user||!account.profile||!account.sync)throw new Error('Sign in from the library to open your cloud screenplay.');
+ cloudOwner=account.user.uid;
+ repository=account.sync.repository;
+ backups=new BackupService(new IndexedDBBackupStore(undefined,'scriptforge-backups:'+forgeEnvironment().mode+':'+cloudOwner));
+}
 const $ = id => document.getElementById(id);
 const toolbarMenus = setupToolbarMenus();
 const root = $('pages');
+setupSelectionHighlight(root);
 setupWritingRules();
 const refreshProfanity = setupProfanityAnalyzer({
   getDocument: () => history.current.document,
@@ -45,7 +60,7 @@ const refreshProfanity = setupProfanityAnalyzer({
     activeElement.update();
   },
 });
-const writing = createWritingController({error: failure => notify(`Writing statistics: ${failure.message}`)});
+const writing = createWritingController({...(cloudOwner?{store:createWritingStore(undefined,'scriptforge-writing:'+forgeEnvironment().mode+':'+cloudOwner)}:{}),error: failure => notify(`Writing statistics: ${failure.message}`)});
 let statisticsKind = 'layout', statisticsDetails = {};
 setupWritingStatistics({button: $('writing-statistics'), controller: writing, onClear: () => history && writing.open(history.current.document, pageLayout.length)});
 for (const event of ['pointerdown','keydown','wheel']) root.addEventListener(event, () => writing.interact(), {passive:true});
@@ -149,7 +164,7 @@ function load(doc, record) {
   void writing.open(doc, pageLayout.length);
   updateFileState();
   features?.loaded();
-  window.history.replaceState(null, '', `./editor.html?id=${encodeURIComponent(record.id)}`);
+  window.history.replaceState(null, '', `./editor.html?id=${encodeURIComponent(record.id)}${cloudOwner?'&cloud=1':''}`);
 
 }
 
@@ -484,7 +499,8 @@ $('document-title').addEventListener('keydown', event => {
 });
 $('new-document').addEventListener('click', async () => {
   try {
-    await session?.flush(); await writing.pause(); const record = await createDraft(repository);
+    await session?.flush(); await writing.pause(); const record = await createDraft(cloudOwner?localRepository:repository);
+    if(cloudOwner){location.href=`./editor.html?id=${encodeURIComponent(record.id)}`;return;}
     load(record.recovery.document, record); closeMenu(); render();
   } catch (error) { notify(`Could not start a new screenplay: ${error.message}`); }
 });
@@ -532,6 +548,10 @@ window.scriptForge = Object.freeze({
 function closeMenu() { toolbarMenus.closeAll(); }
 function updateFileState() {
   if (!session) return;
+  if(cloudOwner && session.generation>session.persistedGeneration){
+    const status=document.querySelector('.forge-sync-status');
+    if(status){status.textContent='Unsaved changes';status.title='';}
+  }
   dirty = session.dirty;
   $('disk-save-state').textContent = session.storageError ? 'Save failed' : dirty ? 'Saving…' : 'Saved';
   $('save-state').textContent = session.storageError ? 'Local storage unavailable · export a copy'
@@ -546,7 +566,10 @@ async function saveToLibrary() {
   if (!session || ioBusy) return;
   ioBusy = true;
   updateFileState();
-  try { await session.flush(); notify('Saved in your local library.'); }
+  try { await session.flush();
+    if(cloudOwner){await account.sync?.flush();const latest=await repository.get(session.record.id);notify(latest.cloud.pending?'Saved locally. Cloud synchronization is pending.':'Saved locally and synced.');}
+    else notify('Saved in your local library.');
+  }
   catch (error) { notify('Could not save: ' + error.message); }
   finally { ioBusy = false; updateFileState(); }
 }
@@ -606,7 +629,8 @@ $('open-file').addEventListener('click', async () => {
     const opened = await fileService.importCopy();
     await session?.flush();
     await writing.pause();
-    const record = await importManagedFile(opened, repository);
+    const record = await importManagedFile(opened, cloudOwner?localRepository:repository);
+    if(cloudOwner){location.href=`./editor.html?id=${encodeURIComponent(record.id)}`;return;}
     allowLeave = true;
     location.href = './editor.html?id=' + encodeURIComponent(record.id);
   } catch (error) { if (error.name !== 'AbortError') notify(error.message); }
@@ -673,7 +697,7 @@ async function initialize() {
 }
 const localVoices = setupVoiceLibrary({ onReturn: () => { if ($('screenplay-settings-dialog').open) $('voice-library').focus(); else if (history && !$('table-read-dialog').open) restoreSelection(root, currentSelection); } });
 setupTableRead({ openVoiceLibrary: () => localVoices.open(), repository, getDocument: () => history?.current.document, onReturn: () => { if (history) restoreSelection(root, currentSelection); } });
-features = setupEditorFeatures({ root, repository, getDocument: () => history?.current.document,
+features = setupEditorFeatures({ backups, root, repository, getDocument: () => history?.current.document,
   getSelection: () => currentSelection, apply: (command, selection) => apply(command, selection ?? currentSelection),
   restore: selection => restoreSelection(root, selection, { scroll: true }), notify });
 window.scriptForgePrepareUpdate = async () => {
@@ -700,3 +724,8 @@ setupCharacterRename({ launcher: $('rename-character'), getDocument: () => compo
   currentSelection = state.selection; dirty = true; session.changed(state.document, currentSelection); render(false);
   notify(`Renamed ${command.from} to ${command.to}. Undo restores the complete rename.`);
 } });
+
+setupCloudEditor({getDocument:()=>history.current.document,getSession:()=>session,flushLocal:()=>session.flush({disk:false})});
+const publishButton=document.createElement('button');publishButton.id='publish-screenplay';publishButton.textContent='Publish';
+const publishDivider=document.createElement('hr');document.querySelector('.export-options').append(publishDivider,publishButton);
+publishButton.addEventListener('click',()=>{document.querySelector('.export-menu').open=false;publishingDialog(()=>history.current.document).catch(error=>notify(error.message));});

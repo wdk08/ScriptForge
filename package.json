@@ -33,7 +33,11 @@
     "dev": "node scripts/dev-server.mjs",
     "dev:browser": "npm run dev",
     "dev:mac": "npm run desktop:dev",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "dev:live": "SCRIPTFORGE_FIREBASE_MODE=live node scripts/dev-server.mjs",
+    "forge:emulators": "node scripts/forge-emulators.mjs",
+    "test:forge": "node --test tests/forge-*.test.js",
+    "build:firebase": "node scripts/build-firebase.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -46,6 +50,7 @@
   },
   "dependencies": {
     "@diffusionstudio/piper-wasm": "1.0.0",
+    "firebase": "11.10.0",
     "jspdf": "^4.2.1",
     "onnxruntime-web": "1.22.0"
   },

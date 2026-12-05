@@ -1,11 +1,11 @@
 import { isDesktop } from './desktop.js';
 import { SEARCH_TYPES, findMatches } from './search.js';
 import { dialogueStatistics } from './dialogue-statistics.js';
-import { backups, backupSettings } from './backups.js';
+import { backups as defaultBackups, backupSettings } from './backups.js';
 import { createDocument, validateDocument } from './document.js';
 
 /** UI controllers consume model transactions; no document content is stored as HTML. */
-export function setupEditorFeatures({ root, repository, getDocument: currentDocument, getSelection, apply, restore, notify }) {
+export function setupEditorFeatures({ backups=defaultBackups, root, repository, getDocument: currentDocument, getSelection, apply, restore, notify }) {
   const $ = id => document.getElementById(id);
   if (isDesktop()) {
     document.querySelector('#versions-dialog > p').textContent = 'Independent snapshots in ScriptForge’s application-data folder. These are separate from your screenplay files and do not protect against device loss.';

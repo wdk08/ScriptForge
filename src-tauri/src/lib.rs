@@ -1,3 +1,4 @@
+mod forge_auth;
 mod managed_library;
 mod storage;
 mod updates;
@@ -41,6 +42,11 @@ fn dev_screenplays(app: &tauri::AppHandle) -> storage::Result<PathBuf> {
     }
     std::fs::create_dir_all(&root)?;
     Ok(root)
+}
+
+#[tauri::command]
+async fn desktop_forge(action:String,body:Value)->storage::Result<Value>{
+    forge_auth::run(&action,&body,tauri::is_dev())
 }
 
 #[tauri::command]
@@ -355,7 +361,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(tauri::generate_handler![desktop_forge,
             updates::desktop_app_info,
             updates::desktop_update_check,
             updates::desktop_update_download,

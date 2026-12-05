@@ -1,11 +1,13 @@
+import {buildFirebase} from './build-firebase.mjs';
 import {cp,mkdir,rm,writeFile,readFile,readdir,lstat} from 'node:fs/promises';
 import {resolve,basename,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {desktopAssets} from './build-desktop.mjs';
 export async function buildWeb(root=fileURLToPath(new URL('..',import.meta.url))){
+ await buildFirebase(root);
  const output=resolve(root,'dist/web');await rm(output,{recursive:true,force:true});await mkdir(output,{recursive:true});
  for(const asset of desktopAssets)await cp(resolve(root,asset),resolve(output,asset),{recursive:true,filter:p=>!basename(p).endsWith('.map')});
- await writeFile(join(output,'web-environment.js'),'globalThis.scriptForgeLocalHelperDisabled = true;\n');
+ await writeFile(join(output,'web-environment.js'),'globalThis.scriptForgeLocalHelperDisabled = true;\nglobalThis.scriptForgeFirebaseMode = "production";\n');
  for(const name of ['index.html','editor.html']){const path=join(output,name);await writeFile(path,(await readFile(path,'utf8')).replace('<head>','<head><script src="./web-environment.js"></script>'));}
  await writeFile(join(output,'.nojekyll'),'');await writeFile(join(output,'web-build.json'),JSON.stringify({version:JSON.parse(await readFile(join(root,'package.json'))).version,entrypoints:['index.html','editor.html'],storage:'local IndexedDB',assets:desktopAssets},null,2));
  await validateWeb(output);console.log(`Static browser app prepared: ${output}`);return output;

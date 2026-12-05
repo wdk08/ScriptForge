@@ -7,6 +7,7 @@ try {
   await setupDesktopLifecycle();
   await import(/* @vite-ignore */ entry === 'editor' ? './editor.js' : './home.js');
   // Update initialization is independent of screenplay startup and never awaited here.
+  void import('./forge-ui.js').then(module=>module.setupAccountMenu()).catch(error=>console.warn('Account controls unavailable:',error.message));
   void import('./updates.js').then(module => module.setupUpdates()).catch(error => console.warn('Update controls unavailable:', error.message));
 } catch (error) {
   const alert = document.createElement('section');

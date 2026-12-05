@@ -1,3 +1,6 @@
+import {saveCloudCopy,openCloudEditor} from './forge-projects.js';
+import {publishingDialog} from './forge-publish.js';
+import {setupCloudLibrary} from './forge-projects.js';
 import {setupWritingStatistics} from './writing-statistics.js';
 import { backups } from './backups.js';
 import { setupVoiceLibrary } from './voice-library.js';
@@ -39,6 +42,12 @@ function render() {
     const options = document.createElement('div'); options.className = 'card-menu-options';
     const exportButton = document.createElement('button'); exportButton.textContent = 'Export as Fountain';
     const pdfButton = document.createElement('button'); pdfButton.textContent = 'Export as PDF';
+    const publishButton=document.createElement('button');publishButton.textContent='Publish';
+    publishButton.onclick=()=>publishingDialog(()=>record.recovery.document).catch(failure=>error(failure.message));
+    const cloudButton=document.createElement('button');cloudButton.textContent='Save to cloud';
+    cloudButton.onclick=async()=>{cloudButton.disabled=true;try{openCloudEditor(await saveCloudCopy(record.recovery.document));}catch(failure){error(failure.message);}finally{cloudButton.disabled=false;}};
+    options.append(cloudButton,publishButton);
+
     pdfButton.addEventListener('click', async () => {
       menu.open = false;
       try { const latest = await repository.get(record.id); if (!latest || latest.deletedAt) throw new Error('This screenplay is no longer in the library.'); const result = await exportPDF(latest.recovery.document); if (result.emojiFallback.length) error('PDF exported. Some emojis used bundled fallback artwork.'); }
@@ -182,3 +191,5 @@ await refreshLibrary();
 setupVoiceLibrary();
 
 setupWritingStatistics({button: document.getElementById('writing-statistics')});
+
+setupCloudLibrary();

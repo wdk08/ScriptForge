@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "scope": "Locked dependency superset, including build/test and other-target dependencies. Metadata is supplemented by retained upstream notices and source; it is not proof of every embedded binary component.",
-  "npmLockSha256": "b586acfb8a7aa6e5b7d3f1740476d169b8df8bc227f3eb09c172766ac9eec62c",
+  "npmLockSha256": "d42ab590c8965d16894755b047333ac847f747d4fd5c19fa6a3863c740caf840",
   "cargoLockSha256": "c83b4b82ce306c0e09c9ef1425339d88a933db9faecfd4b343103d5c6adcd90d",
   "packages": [
     {
@@ -8127,6 +8127,522 @@
     },
     {
       "ecosystem": "npm",
+      "name": "@firebase/ai",
+      "version": "1.4.1",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/ai/-/ai-1.4.1.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/analytics-compat",
+      "version": "0.2.23",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/analytics-compat/-/analytics-compat-0.2.23.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/analytics-types",
+      "version": "0.8.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/analytics-types/-/analytics-types-0.8.3.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/analytics",
+      "version": "0.10.17",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/analytics/-/analytics-0.10.17.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/app-check-compat",
+      "version": "0.3.26",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/app-check-compat/-/app-check-compat-0.3.26.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/app-check-interop-types",
+      "version": "0.3.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/app-check-interop-types/-/app-check-interop-types-0.3.3.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/app-check-types",
+      "version": "0.5.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/app-check-types/-/app-check-types-0.5.3.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/app-check",
+      "version": "0.10.1",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/app-check/-/app-check-0.10.1.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/app-compat",
+      "version": "0.4.2",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/app-compat/-/app-compat-0.4.2.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/app-types",
+      "version": "0.9.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/app-types/-/app-types-0.9.3.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/app",
+      "version": "0.13.2",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/app/-/app-0.13.2.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/auth-compat",
+      "version": "0.5.28",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/auth-compat/-/auth-compat-0.5.28.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/auth-interop-types",
+      "version": "0.2.4",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/auth-interop-types/-/auth-interop-types-0.2.4.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/auth-types",
+      "version": "0.13.0",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/auth-types/-/auth-types-0.13.0.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/auth",
+      "version": "1.10.8",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/auth/-/auth-1.10.8.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/component",
+      "version": "0.6.18",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/component/-/component-0.6.18.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/data-connect",
+      "version": "0.3.10",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/data-connect/-/data-connect-0.3.10.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/database-compat",
+      "version": "2.0.11",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/database-compat/-/database-compat-2.0.11.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/database-types",
+      "version": "1.0.15",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/database-types/-/database-types-1.0.15.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/database",
+      "version": "1.0.20",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/database/-/database-1.0.20.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/firestore-compat",
+      "version": "0.3.53",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/firestore-compat/-/firestore-compat-0.3.53.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/firestore-types",
+      "version": "3.0.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/firestore-types/-/firestore-types-3.0.3.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/firestore",
+      "version": "4.8.0",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/firestore/-/firestore-4.8.0.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/functions-compat",
+      "version": "0.3.26",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/functions-compat/-/functions-compat-0.3.26.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/functions-types",
+      "version": "0.6.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/functions-types/-/functions-types-0.6.3.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/functions",
+      "version": "0.12.9",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/functions/-/functions-0.12.9.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/installations-compat",
+      "version": "0.2.18",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/installations-compat/-/installations-compat-0.2.18.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/installations-types",
+      "version": "0.5.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/installations-types/-/installations-types-0.5.3.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/installations",
+      "version": "0.6.18",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/installations/-/installations-0.6.18.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/logger",
+      "version": "0.4.4",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/logger/-/logger-0.4.4.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/messaging-compat",
+      "version": "0.2.22",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/messaging-compat/-/messaging-compat-0.2.22.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/messaging-interop-types",
+      "version": "0.2.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/messaging-interop-types/-/messaging-interop-types-0.2.3.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/messaging",
+      "version": "0.12.22",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/messaging/-/messaging-0.12.22.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/performance-compat",
+      "version": "0.2.20",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/performance-compat/-/performance-compat-0.2.20.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/performance-types",
+      "version": "0.2.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/performance-types/-/performance-types-0.2.3.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/performance",
+      "version": "0.7.7",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/performance/-/performance-0.7.7.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/remote-config-compat",
+      "version": "0.2.18",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/remote-config-compat/-/remote-config-compat-0.2.18.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/remote-config-types",
+      "version": "0.4.0",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/remote-config-types/-/remote-config-types-0.4.0.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/remote-config",
+      "version": "0.6.5",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/remote-config/-/remote-config-0.6.5.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/storage-compat",
+      "version": "0.3.24",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/storage-compat/-/storage-compat-0.3.24.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/storage-types",
+      "version": "0.8.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/storage-types/-/storage-types-0.8.3.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/storage",
+      "version": "0.13.14",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/storage/-/storage-0.13.14.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/util",
+      "version": "1.12.1",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/util/-/util-1.12.1.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@firebase/webchannel-wrapper",
+      "version": "1.0.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@firebase/webchannel-wrapper/-/webchannel-wrapper-1.0.3.tgz",
+      "notices": [],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@grpc/grpc-js",
+      "version": "1.9.16",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@grpc/grpc-js/-/grpc-js-1.9.16.tgz",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@grpc/proto-loader",
+      "version": "0.7.15",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/@grpc/proto-loader/-/proto-loader-0.7.15.tgz",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
       "name": "@napi-rs/lzma-linux-x64-gnu",
       "version": "1.5.1",
       "declaredLicense": "MIT",
@@ -8809,6 +9325,38 @@
     },
     {
       "ecosystem": "npm",
+      "name": "ansi-regex",
+      "version": "5.0.1",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz",
+      "notices": [
+        {
+          "path": "license",
+          "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "ansi-styles",
+      "version": "4.3.0",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/ansi-styles/-/ansi-styles-4.3.0.tgz",
+      "notices": [
+        {
+          "path": "license",
+          "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
       "name": "base64-arraybuffer",
       "version": "1.0.2",
       "declaredLicense": "MIT",
@@ -8835,6 +9383,54 @@
         {
           "path": "LICENSE",
           "sha256": "86622ffc909487e6029235d31503263b796895679b0926f4a4d6f02d2623fde0"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "cliui",
+      "version": "8.0.1",
+      "declaredLicense": "ISC",
+      "reviewedLicense": "ISC",
+      "development": false,
+      "source": "https://registry.npmjs.org/cliui/-/cliui-8.0.1.tgz",
+      "notices": [
+        {
+          "path": "LICENSE.txt",
+          "sha256": "2dc0465729366c3a7890dfa9e972a1ba7048a26c02116fb8b419a6a1ac110149"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "color-convert",
+      "version": "2.0.1",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/color-convert/-/color-convert-2.0.1.tgz",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "693866fc419c6f61c8570438ec00659d156ec2b4d4a4d04091711f5f11a365d4"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "color-name",
+      "version": "1.1.4",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/color-name/-/color-name-1.1.4.tgz",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "c064f7a3e353bc1bc977f3c897941c75ef763f44f41677e0a15370ca0853d6e2"
         }
       ],
       "optionalPlatformPackage": false
@@ -8893,6 +9489,22 @@
     },
     {
       "ecosystem": "npm",
+      "name": "emoji-regex",
+      "version": "8.0.0",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/emoji-regex/-/emoji-regex-8.0.0.tgz",
+      "notices": [
+        {
+          "path": "LICENSE-MIT.txt",
+          "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
       "name": "esbuild",
       "version": "0.28.2",
       "declaredLicense": "MIT",
@@ -8903,6 +9515,22 @@
         {
           "path": "LICENSE.md",
           "sha256": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "escalade",
+      "version": "3.2.0",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/escalade/-/escalade-3.2.0.tgz",
+      "notices": [
+        {
+          "path": "license",
+          "sha256": "9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97"
         }
       ],
       "optionalPlatformPackage": false
@@ -8941,6 +9569,22 @@
     },
     {
       "ecosystem": "npm",
+      "name": "faye-websocket",
+      "version": "0.11.4",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/faye-websocket/-/faye-websocket-0.11.4.tgz",
+      "notices": [
+        {
+          "path": "LICENSE.md",
+          "sha256": "8902618377ddec746fc6aba466b4d489c0d4bba91d098d2be4637819f8d14d54"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
       "name": "fdir",
       "version": "6.5.0",
       "declaredLicense": "MIT",
@@ -8969,6 +9613,17 @@
           "sha256": "0a1df3a083d0c010560aa342e87959c8c1070e6fd54545741f083f22d0c8b551"
         }
       ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "firebase",
+      "version": "11.10.0",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/firebase/-/firebase-11.10.0.tgz",
+      "notices": [],
       "optionalPlatformPackage": false
     },
     {
@@ -9005,6 +9660,22 @@
     },
     {
       "ecosystem": "npm",
+      "name": "get-caller-file",
+      "version": "2.0.5",
+      "declaredLicense": "ISC",
+      "reviewedLicense": "ISC",
+      "development": false,
+      "source": "https://registry.npmjs.org/get-caller-file/-/get-caller-file-2.0.5.tgz",
+      "notices": [
+        {
+          "path": "LICENSE.md",
+          "sha256": "902dbb4154679fb2b8d7c33878183f45b268d01eae5e5033dddaa8852d45f213"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
       "name": "guid-typescript",
       "version": "1.0.9",
       "declaredLicense": "ISC",
@@ -9032,6 +9703,38 @@
     },
     {
       "ecosystem": "npm",
+      "name": "http-parser-js",
+      "version": "0.5.10",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/http-parser-js/-/http-parser-js-0.5.10.tgz",
+      "notices": [
+        {
+          "path": "LICENSE.md",
+          "sha256": "78cd8b5ed8c97bfca3d7ba48cbba846df42bfcf96ebe137cd6122100236fb6e1"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "idb",
+      "version": "7.1.1",
+      "declaredLicense": "ISC",
+      "reviewedLicense": "ISC",
+      "development": false,
+      "source": "https://registry.npmjs.org/idb/-/idb-7.1.1.tgz",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "873a2f333fda393ec3464f4579209b019d98e97c3bf498b10e85f630162fd708"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
       "name": "iobuffer",
       "version": "5.4.0",
       "declaredLicense": "MIT",
@@ -9048,6 +9751,22 @@
     },
     {
       "ecosystem": "npm",
+      "name": "is-fullwidth-code-point",
+      "version": "3.0.0",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/is-fullwidth-code-point/-/is-fullwidth-code-point-3.0.0.tgz",
+      "notices": [
+        {
+          "path": "license",
+          "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
       "name": "jspdf",
       "version": "4.2.1",
       "declaredLicense": "MIT",
@@ -9058,6 +9777,22 @@
         {
           "path": "LICENSE",
           "sha256": "dc388ec35ff463288cdde3588a36fd4ed12a45deff053243b37309acc9ef583b"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "lodash.camelcase",
+      "version": "4.3.0",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/lodash.camelcase/-/lodash.camelcase-4.3.0.tgz",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "ffd8b33b354585f4ce119f19c53728281e48a97b074491eb6bf6d5c5ff305272"
         }
       ],
       "optionalPlatformPackage": false
@@ -9310,6 +10045,22 @@
     },
     {
       "ecosystem": "npm",
+      "name": "require-directory",
+      "version": "2.1.1",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/require-directory/-/require-directory-2.1.1.tgz",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "a92e52eb1fa7cd746e3827bf01d3a3589bbc8e1e51348b1da042aad165525ad1"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
       "name": "rgbcolor",
       "version": "1.0.1",
       "declaredLicense": "MIT OR SEE LICENSE IN FEEL-FREE.md",
@@ -9342,6 +10093,22 @@
     },
     {
       "ecosystem": "npm",
+      "name": "safe-buffer",
+      "version": "5.2.1",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/safe-buffer/-/safe-buffer-5.2.1.tgz",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "c7cc929b57080f4b9d0c6cf57669f0463fc5b39906344dfc8d3bc43426b30eac"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
       "name": "source-map-js",
       "version": "1.2.2",
       "declaredLicense": "BSD-3-Clause",
@@ -9368,6 +10135,38 @@
         {
           "path": "LICENSE-MIT.txt",
           "sha256": "609e3755e6e7a048b8ca85de25233cfc4f62ec7cb9afeea603269a03b73db197"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "string-width",
+      "version": "4.2.3",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/string-width/-/string-width-4.2.3.tgz",
+      "notices": [
+        {
+          "path": "license",
+          "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "strip-ansi",
+      "version": "6.0.1",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/strip-ansi/-/strip-ansi-6.0.1.tgz",
+      "notices": [
+        {
+          "path": "license",
+          "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
         }
       ],
       "optionalPlatformPackage": false
@@ -9422,6 +10221,22 @@
     },
     {
       "ecosystem": "npm",
+      "name": "tslib",
+      "version": "2.9.1",
+      "declaredLicense": "0BSD",
+      "reviewedLicense": "0BSD",
+      "development": false,
+      "source": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
+      "notices": [
+        {
+          "path": "LICENSE.txt",
+          "sha256": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
       "name": "undici-types",
       "version": "8.9.0",
       "declaredLicense": "MIT",
@@ -9464,6 +10279,118 @@
         {
           "path": "LICENSE.md",
           "sha256": "a77a1c089806b39ad339535bdf3677f636c91d96693e8ad7b11fe733f650ea64"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "web-vitals",
+      "version": "4.2.4",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/web-vitals/-/web-vitals-4.2.4.tgz",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "bfdeded4040e05da31ca9b6239dc83bd23fa26ac8db87342a7ca4363f68916ff"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "websocket-driver",
+      "version": "0.8.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/websocket-driver/-/websocket-driver-0.8.3.tgz",
+      "notices": [
+        {
+          "path": "LICENSE.md",
+          "sha256": "2fbd9092e779d0195cfcada9471d1208c152a6ae183786975b6b59966e9f5e8d"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "websocket-extensions",
+      "version": "0.3.0",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "development": false,
+      "source": "https://registry.npmjs.org/websocket-extensions/-/websocket-extensions-0.3.0.tgz",
+      "notices": [
+        {
+          "path": "LICENSE.md",
+          "sha256": "79fee01f66f7aa9b4a79d1d0e7082f777aa2b0eed131a340b32c0224e7cdfe16"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "wrap-ansi",
+      "version": "7.0.0",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/wrap-ansi/-/wrap-ansi-7.0.0.tgz",
+      "notices": [
+        {
+          "path": "license",
+          "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "y18n",
+      "version": "5.0.8",
+      "declaredLicense": "ISC",
+      "reviewedLicense": "ISC",
+      "development": false,
+      "source": "https://registry.npmjs.org/y18n/-/y18n-5.0.8.tgz",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "2034cce3b6fafcddd642c4175e01d3ddfc332a53b9f20fdc46b1466dc89ac469"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "yargs-parser",
+      "version": "21.1.1",
+      "declaredLicense": "ISC",
+      "reviewedLicense": "ISC",
+      "development": false,
+      "source": "https://registry.npmjs.org/yargs-parser/-/yargs-parser-21.1.1.tgz",
+      "notices": [
+        {
+          "path": "LICENSE.txt",
+          "sha256": "365496ca1f56da40b23c9815fc40fa9005847b2f8f8fd1c1a4929ef25ec8cd1d"
+        }
+      ],
+      "optionalPlatformPackage": false
+    },
+    {
+      "ecosystem": "npm",
+      "name": "yargs",
+      "version": "17.7.3",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "development": false,
+      "source": "https://registry.npmjs.org/yargs/-/yargs-17.7.3.tgz",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "2f1a503bfab84b3ba7393627308b3274501e459e3b5185bbb56bbf16cb1602d4"
         }
       ],
       "optionalPlatformPackage": false

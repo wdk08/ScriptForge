@@ -49,3 +49,10 @@ recovery/
 /release-assets.json
 /public-latest.json
 /release-review/
+
+# Regenerated locally from the locked official Firebase SDK.
+vendor/firebase/
+
+# Hosting caches and short-lived CI credential files
+.firebase/
+gha-creds-*.json

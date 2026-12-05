@@ -13,7 +13,7 @@ const command = plan => ({ type: 'renameCharacter', from: plan.from, to: plan.to
 test('Tab on empty or filled dialogue creates exactly one parenthetical with the correct caret and a single undo/redo step', () => {
   for (const text of ['', 'I do not know what to say.']) {
     const doc = createDocument({ elements: [el('character', 'NOAH'), el('dialogue', text)] }), dialogue = doc.elements[1];
-    const selection = caret(dialogue.id, Math.floor(text.length / 2)), history = new EditorHistory(doc, selection);
+    const selection = caret(dialogue.id, text.length), history = new EditorHistory(doc, selection);
     const state = history.apply(selection, { type: 'tab' }), elements = editableElements(state.document), par = elements.at(-1);
     assert.equal(par.type, 'parenthetical'); assert.equal(par.text, '()'); assert.deepEqual(state.selection, caret(par.id, 1));
     assert.equal(elements.length, text ? 3 : 2);

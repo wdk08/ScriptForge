@@ -1,0 +1,88 @@
+name: Firebase Hosting after a stable release
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Official release]
+    types: [completed]
+permissions:
+  contents: read
+concurrency:
+  group: scriptforge-firebase-hosting
+  cancel-in-progress: false
+jobs:
+  deploy:
+    # Enabled only after the initial Hosting deployment has been verified.
+    if: github.event_name == 'workflow_run' && github.repository == 'wdk08/ScriptForge' && vars.SCRIPTFORGE_FIREBASE_DEPLOY_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    environment: firebase-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Require a public stable release of this exact source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const version=JSON.parse(readFileSync('package.json')).version;
+          const release=JSON.parse(execFileSync('gh',['api',`repos/wdk08/ScriptForge/releases/tags/v${version}`],{encoding:'utf8'}));
+          if(release.draft||release.prerelease||release.tag_name!==`v${version}`)throw new Error('A stable published release is required.');
+          let ref=JSON.parse(execFileSync('gh',['api',`repos/wdk08/ScriptForge/git/ref/tags/v${version}`],{encoding:'utf8'})).object;
+          if(ref.type==='tag')ref=JSON.parse(execFileSync('gh',['api',`repos/wdk08/ScriptForge/git/tags/${ref.sha}`],{encoding:'utf8'})).object;
+          if(ref.type!=='commit'||ref.sha!==process.env.RELEASE_COMMIT)throw new Error('Release commit mismatch.');
+          JS
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build:web
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.FIREBASE_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.FIREBASE_DEPLOY_SERVICE_ACCOUNT }}
+      - name: Deploy only the ScriptForge Hosting site
+        run: npx --yes firebase-tools@15.27.0 deploy --project forge-62b54 --only hosting:script-forgestudios --non-interactive
+
+  verify-auth:
+    # Manual dispatch verifies the deployment identity without deploying or releasing.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'wdk08/ScriptForge'
+    runs-on: ubuntu-latest
+    environment: firebase-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@v3
+        id: auth
+        with:
+          workload_identity_provider: ${{ secrets.FIREBASE_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.FIREBASE_DEPLOY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 300s
+      - name: Verify only the ScriptForge site and required deployment permissions
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          node --input-type=module <<'JS'
+          const headers={Authorization:'Bearer '+process.env.GOOGLE_ACCESS_TOKEN,'Content-Type':'application/json'};
+          const site=await fetch('https://firebasehosting.googleapis.com/v1beta1/sites/script-forgestudios',{headers});
+          if(!site.ok)throw new Error('ScriptForge Hosting access failed: '+site.status);
+          const permissions=['firebasehosting.sites.get','firebasehosting.sites.update','firebase.projects.get'];
+          const result=await fetch('https://cloudresourcemanager.googleapis.com/v1/projects/forge-62b54:testIamPermissions',{method:'POST',headers,body:JSON.stringify({permissions})});
+          if(!result.ok)throw new Error('Hosting permission verification failed: '+result.status);
+          const granted=(await result.json()).permissions??[];
+          if(permissions.some(permission=>!granted.includes(permission)))throw new Error('Required Hosting deployment permissions are missing.');
+          console.log('GitHub OIDC identity and ScriptForge Hosting deployment permissions verified.');
+          JS

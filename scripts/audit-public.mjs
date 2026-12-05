@@ -1,6 +1,15 @@
+import {productionConfig} from '../js/forge-config.js';
 import {execFileSync} from 'node:child_process';
 import {readFile,lstat} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
+// Firebase web SDK configuration is public client identification. Keep this
+// exception restricted to the registered app's exact key and two reviewed files.
+export function credentialScanSource(file,source){
+ if(['js/forge-config.js','src-tauri/src/forge_auth.rs'].includes(file)
+  && productionConfig.projectId==='forge-62b54'
+  && productionConfig.appId==='1:716457635259:web:9b78221cc60a64d566689e')return source.replaceAll(productionConfig.apiKey,'[registered public Firebase web key]');
+ return source;
+}
 export async function auditPublic(){
  const files=[...new Set(execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z'],{encoding:'utf8'}).split('\0').filter(Boolean))].sort(),findings=[];
  const rules=[['private key',/-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/],['GitHub token',/\b(?:gh[pousr]_[A-Za-z0-9_]{30,}|github_pat_[A-Za-z0-9_]{50,})\b/],['API credential',/\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{24,}|AIza[A-Za-z0-9_-]{30,}|AKIA[A-Z0-9]{16})\b/],['personal absolute path',/\/(?:Users|home)\/[A-Za-z0-9_.-]+\//]];
@@ -10,7 +19,7 @@ export async function auditPublic(){
   if (/\.(?:fountain|pdf)$/i.test(file)&&! /^(?:tests\/fixtures\/|assets\/)/.test(file)){findings.push({file,kind:'document outside curated fixtures needs review'});continue;}
   const meta=await lstat(file);if(meta.isSymbolicLink()){findings.push({file,kind:'symlink needs publication review'});continue;}if(meta.size>4_000_000||/\.(?:wasm|data|png|ico|icns|ttf|wav|pdf)$/i.test(file))continue;
   const source=await readFile(file,'utf8');
-  for(const [kind,pattern]of rules)if(pattern.test(source))findings.push({file,kind});
+  for(const [kind,pattern]of rules)if(pattern.test(kind==='API credential'?credentialScanSource(file,source):source))findings.push({file,kind});
   // License notices legitimately include upstream author contact information.
   if(!/^(?:vendor\/|assets\/fonts\/)/.test(file)){
    const emails=source.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)??[];

@@ -90,8 +90,8 @@ const corrections = new Map(Object.entries({ teh: 'the', adn: 'and', recieve: 'r
   definately: 'definitely', occured: 'occurred', untill: 'until', becuase: 'because', thier: 'their',
   wierd: 'weird', acheive: 'achieve', tommorow: 'tomorrow' }));
 
-function capitalizeInsertion(text, prefix) {
-  let needsCapital = !/\p{L}/u.test(prefix.slice(prefix.lastIndexOf('\n') + 1));
+function capitalizeInsertion(text, prefix, suppress = false) {
+  let needsCapital = !suppress && !/\p{L}/u.test(prefix.slice(prefix.lastIndexOf('\n') + 1));
   return [...text].map(char => {
     if (char === '\n') { needsCapital = true; return char; }
     if (needsCapital && /\p{L}/u.test(char)) { needsCapital = false; return char.toUpperCase(); }
@@ -307,7 +307,7 @@ export function editDocument(document, selection, command) {
       next = replaceRange(doc, next, '\n');
       break;
     case 'insert':
-      { const text=el.type === 'parenthetical' ? command.text.replace(/\r\n|\r/g, '\n') : capitalizeInsertion(command.text.replace(/\r\n|\r/g, '\n'), inlinePlain(el.text.slice(0, range.start.offset)));
+      { const text=el.type === 'parenthetical' ? command.text.replace(/\r\n|\r/g, '\n') : capitalizeInsertion(command.text.replace(/\r\n|\r/g, '\n'), inlinePlain(el.text.slice(0, range.start.offset)), (el.manualCaseStarts??[]).includes(lineAt(el.text,range.start.offset).start) || (!collapsed && range.first===range.last && /^\p{Lu}$/u.test(el.text.slice(range.start.offset,range.end.offset))));
       if(range.first===range.last && text && (command.styles || inlineUnits(el.text).some(u=>u.bold||u.italic||u.underline))){
         const result=insertInline(el.text,range.start.offset,range.end.offset,text,command.styles);el.text=result.text;next=caret(el.id,result.offset);
       }else next=replaceRange(doc,next,text); }
@@ -404,6 +404,21 @@ export function editDocument(document, selection, command) {
       break;
     }
     case 'tab': {
+      if (!command.reverse && collapsed && el.type === 'dialogue' && Boolean(el.text.trim()) && range.start.offset > 0 && range.start.offset < el.text.length) {
+        const offset=range.start.offset,units=inlineUnits(el.text);
+        let remaining=el.text.slice(offset),before=el.text.slice(0,offset);
+        if(units.some(unit=>unit.bold||unit.italic||unit.underline)){
+          before=serializeUnits(units.filter(unit=>unit.end<=offset)).source;
+          remaining=serializeUnits(units.filter(unit=>unit.start>=offset)).source;
+        }
+        el.text=before;
+        const parenthetical=createElement('parenthetical','()',{autoParens:{visible:'()',offsets:[0,1]}});
+        const dialogue=createElement('dialogue',remaining);
+        if(el.rightMarginOffsetPt)dialogue.rightMarginOffsetPt=el.rightMarginOffsetPt;
+        insertAfter(doc,el,parenthetical);insertAfter(doc,parenthetical,dialogue);
+        next=caret(parenthetical.id,1);break;
+      }
+
       if (!command.reverse && range.first === range.last && el.type === 'action') {
         const line = lineAt(el.text, next.focus.offset);
         const names = new Set(doc.elements.filter(item => item.type === 'character').map(item => cueIdentity(item.text)));
@@ -449,6 +464,18 @@ export function editDocument(document, selection, command) {
     }
     default: throw new TypeError(`Unknown editing command: ${command.type}`);
   }
+  if (range.first===range.last && ['insert','backspace','delete','paste','lineBreak'].includes(command.type)) {
+    const before=document.elements.find(item=>item.id===range.start.id),after=doc.elements.find(item=>item.id===range.start.id);
+    if(before && after && ['action','dialogue'].includes(after.type) && before.text!==after.text) {
+      let start=0,end=before.text.length,nextEnd=after.text.length;
+      while(start<end && start<nextEnd && before.text[start]===after.text[start])start++;
+      while(end>start && nextEnd>start && before.text[end-1]===after.text[nextEnd-1]){end--;nextEnd--;}
+      const points=(before.manualCaseStarts??[]).filter(at=>at<=start||at>=end).map(at=>at>start&&at>=end?at+nextEnd-end:at);
+      const lineStart=before.text.lastIndexOf('\n',Math.max(0,start-1))+1;
+      if(!/\p{L}/u.test(before.text.slice(lineStart,start)) && /^\p{Lu}$/u.test(before.text.slice(start,end)))points.push(lineStart);
+      if(points.length)after.manualCaseStarts=[...new Set(points)];
+    }
+  }
   if (command.type === 'insert') next = recognizeTypedScene(doc, next, document, selection);
   if (command.type === 'insert') next = recognizeTypedTransition(doc, next);
   // Splitting is structural, never typing: do not uppercase/correct fragments or
@@ -475,8 +502,13 @@ export function editDocument(document, selection, command) {
 
 export function selectedText(doc, selection) {
   const { start, end, first, last, elements } = orderedSelection(doc, selection);
-  return elements.slice(first, last + 1).map((el, i, list) =>
-    el.text.slice(i === 0 ? start.offset : 0, i === list.length - 1 ? end.offset : el.text.length)).join('\n\n');
+  const selected=elements.slice(first,last+1);
+  let text='';
+  selected.forEach((el,i)=>{
+    if(i){const prior=selected[i-1];text+=['dialogue','parenthetical','lyric'].includes(el.type)&&['character','dialogue','parenthetical','lyric'].includes(prior.type)?'\n':'\n\n';}
+    text+=el.text.slice(i===0?start.offset:0,i===selected.length-1?end.offset:el.text.length);
+  });
+  return text;
 }
 
 export class EditorHistory {

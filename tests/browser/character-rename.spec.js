@@ -15,7 +15,7 @@ async function voices(page, name) { await page.locator('.tools-menu summary').cl
 
 test('dialogue Tab places the caret inside one parenthetical, keeps lowercase/manual case, enters dialogue, and undoes/redoes naturally', async ({ page }) => {
   await page.goto('/editor.html?sample=1'); await expect(page.locator('#pages')).toContainText('NOAH');
-  const initial = await doc(page), speech = initial.elements.find(el => el.type === 'dialogue'); await position(page, speech.id, 3); await page.keyboard.press('Tab');
+  const initial = await doc(page), speech = initial.elements.find(el => el.type === 'dialogue'); await position(page, speech.id, speech.text.length); await page.keyboard.press('Tab');
   let current = await doc(page), par = current.elements[current.elements.findIndex(el => el.id === speech.id) + 1];
   expect(par).toMatchObject({ type: 'parenthetical', text: '()' }); expect(current.elements.find(el => el.id === speech.id)).toEqual(speech);
   expect(await page.evaluate(() => window.scriptForge.getSelection().focus)).toEqual({ id: par.id, offset: 1 });
