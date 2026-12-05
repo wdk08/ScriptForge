@@ -59,3 +59,7 @@ When another local emulator occupies the standard ports, start the test range wi
 Offline browser startup needs a previously available app shell or a local development server. The native app bundles its shell. No browser service worker or offline installation mechanism is introduced here.
 
 GitHub Pages and Firebase Hosting use separate browser origins. Browser libraries and recovery do not automatically migrate between them. Export/import Fountain copies or keep native/local library copies before moving origins. If an old-origin recovery copy is needed after Pages retirement, temporarily restore that origin to export it; disabling Hosting does not erase the browser database.
+
+Deployment identity setup must honor GitHub’s immutable OIDC subject setting. Read the repository’s OIDC subject configuration when creating the provider rather than assuming the legacy repository-name subject. The manual authentication check uses the project-qualified ScriptForge Hosting resource.
+
+The sibling ForgeStudios launcher still references the old GitHub Pages URL. Updating that link and deploying that separate app requires a separate authorized change.

@@ -77,7 +77,7 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           const headers={Authorization:'Bearer '+process.env.GOOGLE_ACCESS_TOKEN,'Content-Type':'application/json'};
-          const site=await fetch('https://firebasehosting.googleapis.com/v1beta1/sites/script-forgestudios',{headers});
+          const site=await fetch('https://firebasehosting.googleapis.com/v1beta1/projects/forge-62b54/sites/script-forgestudios',{headers});
           if(!site.ok)throw new Error('ScriptForge Hosting access failed: '+site.status);
           const permissions=['firebasehosting.sites.get','firebasehosting.sites.update','firebase.projects.get'];
           const result=await fetch('https://cloudresourcemanager.googleapis.com/v1/projects/forge-62b54:testIamPermissions',{method:'POST',headers,body:JSON.stringify({permissions})});
