@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "scope": "Locked dependency superset, including build/test and other-target dependencies. Metadata is supplemented by retained upstream notices and source; it is not proof of every embedded binary component.",
-  "npmLockSha256": "d42ab590c8965d16894755b047333ac847f747d4fd5c19fa6a3863c740caf840",
-  "cargoLockSha256": "c83b4b82ce306c0e09c9ef1425339d88a933db9faecfd4b343103d5c6adcd90d",
+  "npmLockSha256": "dfe175244aada3b1a5dd535679d39dea29aed62d626953132d3f2d77fa7951d2",
+  "cargoLockSha256": "19fe5fd9f7368a602a862638dd796ec49eac425476480e8837dd987515442599",
   "packages": [
     {
       "ecosystem": "cargo",
