@@ -21,8 +21,8 @@ original Official release run ID, its exact app commit, the unchanged version,
 and the requested confirmation. It requires the existing draft to target that
 commit and all four original artifact groups to be unexpired. It verifies source,
 checksums, installed-update/signature proofs, uploaded SHA-256 digests and updater
-asset URLs. Identical assets are reused; only zero-byte `starter` leftovers are
-removed automatically. Different completed packages or ambiguous duplicates stop
+asset URLs. Identical assets are reused; only incomplete `starter` leftovers without a digest are
+removed automatically after a fresh state check (GitHub may report a nonzero size). Different completed packages or ambiguous duplicates stop
 publication. `publish` defaults to false so the draft can be repaired first.
 
 Uploads retry transient API/network failures at most four times with exponential

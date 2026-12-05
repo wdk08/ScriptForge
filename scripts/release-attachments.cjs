@@ -30,7 +30,7 @@ function transientGitHubError(error) {
   const status = Number(error.status ?? error.response?.status), headers = error.response?.headers ?? {};
   return [408,429,500,502,503,504].includes(status)
     || status === 403 && (headers['retry-after'] !== undefined || headers['x-ratelimit-remaining'] === '0')
-    || ['ECONNRESET','ETIMEDOUT','EAI_AGAIN','ECONNREFUSED','UND_ERR_CONNECT_TIMEOUT','UND_ERR_SOCKET'].includes(error.code ?? error.cause?.code)
+    || ['ECONNRESET','ETIMEDOUT','EAI_AGAIN','ECONNREFUSED','UND_ERR_CONNECT_TIMEOUT','UND_ERR_SOCKET','ASSET_CHANGED'].includes(error.code ?? error.cause?.code)
     || status === 422 && error.response?.data?.errors?.some(item => item.code === 'already_exists' && item.resource === 'ReleaseAsset');
 }
 async function retryGitHub(operation, {attempts=4, baseDelayMs=1000, maxDelayMs=10000, sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}) {
@@ -70,11 +70,13 @@ async function uploadFiles(github, repo, {id, version, commit, files, reuse = fa
       const assets=await github.paginate(github.rest.repos.listReleaseAssets,{...repo,release_id});
       const matches=assets.filter(asset=>asset.name===name);
       const complete=matches.filter(asset=>asset.state==='uploaded');
-      if (complete.length>1 || matches.some(asset=>asset.state!=='uploaded' && !(asset.state==='starter' && asset.size===0))) throw new Error(`Ambiguous existing asset: ${name}`);
-      // Only confirmed zero-byte starter placeholders may be removed implicitly.
-      // Complete mismatched packages are never silently replaced.
-      for (const asset of matches.filter(asset=>asset.state==='starter' && asset.size===0)) {
+      if (complete.length>1 || matches.some(asset=>asset.state!=='uploaded' && !(asset.state==='starter' && !asset.digest))) throw new Error(`Ambiguous existing asset: ${name}`);
+      // GitHub can report the full intended size on an incomplete starter.
+      // State and absence of a digest identify it; never infer completion by size.
+      for (const asset of matches.filter(asset=>asset.state==='starter' && !asset.digest)) {
         await requireDraft();
+        const fresh=(await github.rest.repos.getReleaseAsset({...repo,asset_id:asset.id})).data;
+        if(fresh.state!=='starter'||fresh.digest)throw Object.assign(new Error('Asset changed during reconciliation.'),{code:'ASSET_CHANGED'});
         try { await github.rest.repos.deleteReleaseAsset({...repo,asset_id:asset.id}); } catch (error) { if(error.status!==404)throw error; }
       }
       if (complete.length) {

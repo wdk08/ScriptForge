@@ -203,3 +203,15 @@ test('transient metadata readback failure reconciles the completed upload withou
  m.github.rest.repos.getReleaseAsset=async args=>{if(++calls===1)throw Object.assign(Error('temporary'),{status:503});return get(args);};
  await api.uploadFiles(m.github,repo,options);assert.equal(m.calls.filter(call=>call[0]==='upload').length,1);assert.equal(calls,2);
 });
+
+test('HTTP 500 can leave a full-sized starter without a digest; retry cleans it and uploads verified bytes',async()=>{
+ const {options}=await uploadFixture(),m=mock(),upload=m.github.rest.repos.uploadReleaseAsset;let attempts=0;
+ m.github.rest.repos.uploadReleaseAsset=async args=>{if(++attempts===1){m.assets.push({id:78,name:args.name,size:args.data.length,state:'starter',digest:null});throw Object.assign(Error('GitHub 500'),{status:500});}return upload(args);};
+ await api.uploadFiles(m.github,repo,options);assert.equal(attempts,2);assert.equal(m.assets.length,1);assert.equal(m.assets[0].state,'uploaded');assert.ok(m.calls.some(call=>call[0]==='delete'&&call[1].asset_id===78));
+});
+test('a starter that completed between listing and cleanup is rechecked and reused without deletion',async()=>{
+ const {options}=await uploadFixture(),m=mock(),name=options.files[0].split('/').at(-1),bytes=Buffer.from('signed bytes');
+ m.assets.push({id:8,name,size:bytes.length,state:'starter',digest:null});const get=m.github.rest.repos.getReleaseAsset;
+ m.github.rest.repos.getReleaseAsset=async args=>{Object.assign(m.assets[0],{state:'uploaded',digest:'sha256:'+createHash('sha256').update(bytes).digest('hex')});return get(args);};
+ await api.uploadFiles(m.github,repo,options);assert.deepEqual(m.calls,[]);
+});
