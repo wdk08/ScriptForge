@@ -11,9 +11,12 @@ export function documentFingerprint(doc) {
   // Keep the legacy fingerprint byte-for-byte when no override exists.
   return JSON.stringify({ title: doc.title, elements: meaningfulContent(doc), whitespace: doc.elements.filter(el => el.type === 'whitespace').map(el => el.text), ...(overrides.length ? { continuations: overrides } : {}), ...(margins.length ? { margins } : {}) });
 }
+export const FOUNTAIN_PARENTHETICAL_WARNING = 'Fountain represents parenthetical-only lines inside Dialogue as separate Parenthetical elements. Text, emphasis and line order are preserved; exact editor boundaries remain in recovery and cloud data.';
+export const FOUNTAIN_SPACE_WARNING = 'Fountain uses a two-space Dialogue line to represent an empty manual line. Visible blank-line spacing is preserved; the original literal spaces remain in recovery and cloud data.';
+export const FOUNTAIN_STRUCTURE_WARNING = 'Fountain joins adjacent Dialogue elements into one speech paragraph. Text, emphasis and manual line breaks are preserved; exact element boundaries remain in editor recovery.';
 export const FOUNTAIN_LAYOUT_WARNING = 'Fountain saved literal text for temporary formatting that Fountain cannot represent. A Fountain-only round trip may change element types. Exact text and types remain in editor recovery.';
 
-export function fountainForSaving(document, { onWarning = () => {} } = {}) {
+export function fountainForSaving(document, { onWarning = () => {}, onDiagnostics = () => {} } = {}) {
   const doc = structuredClone(document);
   // Fountain is a portable presentation, not ScriptForge's internal JSON format.
   const continuations = automaticContinuations(document);
@@ -32,6 +35,33 @@ export function fountainForSaving(document, { onWarning = () => {} } = {}) {
   for (const el of doc.elements) if (el.type === 'scene') el.text = el.text.trim().toUpperCase();
   doc.elements = doc.elements.map(el => !el.text && draftingTypes.includes(el.type) ? {...el,type:'action'} : el);
   let speech = false, projected = false;
+  const diagnostics=[],origins=new Map(doc.elements.map((el,index)=>[el.id,{elementId:el.id,element:index+1}]));
+  // A line containing only a parenthetical is standard Fountain, including
+  // emphasis around the parentheses. Imported PDF dialogue may still group it
+  // with spoken lines. Project that structure only in this export copy.
+  doc.elements=doc.elements.flatMap(el=>{
+    if(el.type!=='dialogue')return [el];
+    let changedSpaces=false;
+    const lines=el.text.split('\n').map((line,index)=>{
+      if(line!=='  ')return line;
+      diagnostics.push({...origins.get(el.id),kind:'manual-blank',line:index+1});changedSpaces=true;return '';
+    });
+    const parentheticals=lines.map(line=>/^\([^\n]*\)$/.test(inlinePlain(line).trim()));
+    if(!parentheticals.some(Boolean))return changedSpaces?[{...el,text:lines.join('\n')}]:[el];
+    const parts=[];let run=[];
+    const part=(type,text)=>{
+      const {id,source,rightMarginOffsetPt,...attributes}=el;
+      const next=createElement(type,text,{...attributes,...(type==='dialogue'&&rightMarginOffsetPt?{rightMarginOffsetPt}:{})});
+      origins.set(next.id,origins.get(el.id));parts.push(next);
+    };
+    for(let index=0;index<lines.length;index++){
+      if(!parentheticals[index]){run.push(lines[index]);continue;}
+      if(run.length){part('dialogue',run.join('\n'));run=[];}
+      part('parenthetical',lines[index]);diagnostics.push({...origins.get(el.id),kind:'embedded-parenthetical',line:index+1,text:lines[index]});
+    }
+    if(run.length)part('dialogue',run.join('\n'));
+    return parts;
+  });
   // Fountain reads all title fields as a single header before the screenplay body.
   const titleFields = doc.elements.filter(el => el.type === 'titleField');
   if (titleFields.length) {
@@ -42,7 +72,7 @@ export function fountainForSaving(document, { onWarning = () => {} } = {}) {
   for (const el of doc.elements) {
     if (el.type === 'whitespace') continue;
     const orphan = ['dialogue','parenthetical'].includes(el.type) && !speech;
-    const incomplete = el.type === 'parenthetical' && !/^\([^\n]*\)$/.test(el.text);
+    const incomplete = el.type === 'parenthetical' && (!/^\([^\n]*\)$/.test(inlinePlain(el.text).trim())||el.text.includes('\n'));
     const trimmed = el.type === 'character' ? el.text.trimEnd() !== el.text
       : ['transition','parenthetical','centered','section','synopsis'].includes(el.type) && el.text.trim() !== el.text;
     const dialogueSpace = el.type === 'dialogue' && el.text.split('\n').some(line =>
@@ -53,9 +83,10 @@ export function fountainForSaving(document, { onWarning = () => {} } = {}) {
     const hiddenDelimiter = (el.type === 'note' && (el.text.includes(']]') || el.text.endsWith(']')))
       || (el.type === 'boneyard' && el.text.includes('*/'));
     const speechSyntax = el.type === 'dialogue' && el.text.split('\n').some(line =>
-      /^(?:[!@>~=]|\.[\p{L}\p{N}]|#+(?:\s|$)|\(.*\)$|\[\[.*\]\]$|\/\*.*\*\/$)/u.test(line.trim()));
+      /^(?:[!@>~=]|\.[\p{L}\p{N}]|#+(?:\s|$)|\(.*\)$|\[\[.*\]\]$|\/\*.*\*\/$)/u.test(line.trim()) || /^(?:[!@>~=]|\.[\p{L}\p{N}]|#+(?:\s|$)|\(.*\)$|\[\[.*\]\]$|\/\*.*\*\/$)/u.test(inlinePlain(line).trim()));
     if (orphan || incomplete || trimmed || dialogueSpace || invalidScene || cueWithLiteralCaret || singleLine || hiddenDelimiter || speechSyntax) {
       el.type = 'action'; delete el.dual; delete el.continuation; delete el.sceneNumber; delete el.depth; delete el.rightMarginOffsetPt;
+      diagnostics.push({...origins.get(el.id),kind:'literal-projection',reasons:Object.entries({orphan,incomplete,trimmed,dialogueSpace,invalidScene,cueWithLiteralCaret,singleLine,hiddenDelimiter,speechSyntax}).filter(([,value])=>value).map(([key])=>key)});
       projected = true;
     }
     if (el.type === 'character') speech = true;
@@ -65,15 +96,17 @@ export function fountainForSaving(document, { onWarning = () => {} } = {}) {
   // Keep its literal text, using separate explicit Action blocks only in the
   // export copy when one multiline block cannot express those boundaries.
   doc.elements = doc.elements.flatMap(el => {
-    if (el.type !== 'action' || !el.text.split('\n').slice(1).some(line => line === '  ' || /^(?:[.!@>~#=]|\[\[|\/\*)/.test(line.trimStart()))) return [el];
+    if (el.type !== 'action' || !el.text.split('\n').slice(1).some(line => line === '  ' || /^(?:[.!@>~#=]|\[\[|\/\*)/.test(line.trimStart()) || /^(?:[.!@>~#=]|\[\[|\/\*)/.test(inlinePlain(line).trimStart()))) return [el];
     projected = true;
     return el.text.split('\n').map(text => createElement('action', text));
   });
-  // Fountain joins consecutive spoken lines into a single Dialogue block.
-  // Preserve their physical line break and compare against that portable shape.
+  // Standalone whitespace inside a speech group is structural import/editing
+  // residue before attached speech, not leading Dialogue text. Keep intentional
+  // manual blanks in el.text and preserve gaps between separate Dialogue
+  // paragraphs when Fountain joins their element boundaries.
   const portable = [];
   for (const el of doc.elements) {
-    if (el.type !== 'dialogue') { portable.push(el); continue; }
+    if (!['dialogue', 'parenthetical', 'lyric'].includes(el.type)) { portable.push(el); continue; }
     let prior = portable.length - 1;
     while (portable[prior]?.type === 'whitespace') prior--;
     const previous = portable[prior];
@@ -81,21 +114,19 @@ export function fountainForSaving(document, { onWarning = () => {} } = {}) {
       portable.push(el);
       continue;
     }
-    const separators = portable.slice(prior + 1);
+    const separators=portable.slice(prior+1);
+    if(separators.length)diagnostics.push({...origins.get(el.id),kind:'speech-separator',previousType:previous.type,separators:separators.length});
     const blanks = separators.reduce((count, item) => count + (item.text.match(/\r\n|\r|\n/g)?.length ?? 0), 0);
-    if (separators.length) {
-      // A bare blank line would end speech in Fountain. Encode it as a
-      // manual blank within Dialogue so both the gap and speaker survive.
-      portable.length = prior + 1;
-      projected = true;
-    }
-    if (previous.type === 'dialogue') {
+    portable.length = prior + 1;
+    if (el.type === 'dialogue' && previous.type === 'dialogue') {
       portable[prior] = { ...previous, text: previous.text + '\n'.repeat(blanks + 1) + el.text };
-      projected = true;
-    } else portable.push(blanks ? { ...el, text: '\n'.repeat(blanks) + el.text } : el);
+    } else portable.push(el);
   }
   doc.elements = portable;
-  if (projected) onWarning(FOUNTAIN_LAYOUT_WARNING);
+  onDiagnostics(diagnostics);
+  // Equivalent Fountain boundaries are diagnostic details, not formatting loss.
+  const warnings=[projected&&FOUNTAIN_LAYOUT_WARNING,diagnostics.some(item=>item.kind==='manual-blank')&&FOUNTAIN_SPACE_WARNING].filter(Boolean);
+  if(warnings.length)onWarning(warnings.join('\n'));
   if (!doc.source || explicitStructure) return serializeFountain(doc, { canonical: true });
   // Preserve exact imported spelling whenever the arrangement still permits it.
   try { return serializeFountain(doc); } catch { return serializeFountain(doc, { canonical: true }); }

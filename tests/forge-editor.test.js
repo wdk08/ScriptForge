@@ -43,7 +43,7 @@ test('cloud envelopes retain settings and Unicode at chunk boundaries and reject
  const chunks=encodeProject(doc);assert.deepEqual(decodeProject(chunks),doc);
  for(let i=0;i<chunks.length-1;i++)assert.ok(!/[\uD800-\uDBFF]$/.test(chunks[i]));
  assert.throws(()=>decodeProject(['{}']),/Unsupported/);
- assert.throws(()=>encodeProject({...doc,elements:[createElement('action','a'.repeat(800000))]}),/750 KB/);
+ assert.throws(()=>encodeProject({...doc,elements:[createElement('action','a'.repeat(800000))]}),/750,000/);
  assert.equal(forgeEnvironment().config.projectId,'demo-forgestudios');
  assert.equal(forgeEnvironment('production').config.appId,productionConfig.appId);
  assert.equal(forgeEnvironment('live').live,true);assert.equal(forgeEnvironment('production').live,false);

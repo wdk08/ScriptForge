@@ -1,6 +1,7 @@
 import {createWritingStore} from './writing-storage.js';
 import {forgeEnvironment} from './forge-config.js';
 import {account,initializeAccount} from './forge-account.js';
+import {prepareLibrary,unifiedRepository,localEditorRepository} from './forge-library.js';
 import {setupCloudEditor} from './forge-projects.js';
 import {publishingDialog} from './forge-publish.js';
 import {setupSelectionHighlight} from './selection-highlight.js';
@@ -37,14 +38,14 @@ import { createDraft, importManagedFile } from './library.js';
 import { exportPDF } from './pdf-export.js';
 import { setupVoiceLibrary } from './voice-library.js';
 import { setupTableRead } from './table-read.js';
-let repository=localRepository,backups=localBackups,cloudOwner=null;
-if(new URLSearchParams(location.search).has('cloud')){
- await initializeAccount();
- if(!account.user||!account.profile||!account.sync)throw new Error('Sign in from the library to open your cloud screenplay.');
- cloudOwner=account.user.uid;
- repository=account.sync.repository;
- backups=new BackupService(new IndexedDBBackupStore(undefined,'scriptforge-backups:'+forgeEnvironment().mode+':'+cloudOwner));
-}
+await prepareLibrary();
+const initialId=new URLSearchParams(location.search).get('id');
+const initialRecord=initialId?await unifiedRepository.get(initialId):null;
+let cloudOwner=initialRecord?.cloud?.ownerUid??null;
+// Capture the owning account's worker. An account switch must not redirect a
+// pending local editor write into the newly signed-in account's repository.
+let repository=cloudOwner?account.sync.repository:localEditorRepository(),backups=localBackups;
+if(cloudOwner)backups=new BackupService(new IndexedDBBackupStore(undefined,'scriptforge-backups:'+forgeEnvironment().mode+':'+cloudOwner));
 const $ = id => document.getElementById(id);
 const toolbarMenus = setupToolbarMenus();
 const root = $('pages');
@@ -137,7 +138,7 @@ let typingStyles=null, typingPoint=null;
 let history, currentSelection, pageLayout = [], dirty = false, composition = null;
 let outlineSignature = '', wordCounts = new Map();
 let composingJustEnded = false, noticeTimer, renderTimer, preferredX = null;
-let session, allowLeave = false, ioBusy = false;
+let session, allowLeave = false, ioBusy = false,lastFountainExport=null;
 const measure = createMeasurer($('measurement'));
 function notify(message) {
   $('notice').textContent = message; $('notice').hidden = false;
@@ -505,13 +506,15 @@ $('new-document').addEventListener('click', async () => {
   } catch (error) { notify(`Could not start a new screenplay: ${error.message}`); }
 });
 async function exportFountain() {
+  let warning,diagnostics=[];
   try {
     const doc = history.current.document;
-    let warning;
-    const result = await fileService.download(fountainForSaving(doc, { onWarning: text => { warning = text; } }), fountainFilename(doc.title));
+    const source=fountainForSaving(doc,{onWarning:text=>{warning=text;},onDiagnostics:details=>{diagnostics=details;}});
+    const result = await fileService.download(source, fountainFilename(doc.title));
+    lastFountainExport={status:'exported',documentId:doc.id,warning:warning??null,diagnostics};
     closeMenu(); document.querySelector('.export-menu').open = false;
     notify(warning || (result.kind === 'download' ? 'Fountain download started.' : `Exported ${result.name}.`));
-  } catch (error) { if (error.name !== 'AbortError') notify(`Export stopped: ${error.message}`); }
+  } catch (error) { lastFountainExport={status:error.name==='AbortError'?'cancelled':'failed',error:error.message,mismatch:error.fountainMismatch,diagnostics};if (error.name !== 'AbortError') notify(`Export stopped: ${error.message}`); }
 }
 $('export-fountain').addEventListener('click', exportFountain);
 $('save').addEventListener('click', saveToLibrary);
@@ -540,6 +543,7 @@ window.addEventListener('resize', () => { clearTimeout(renderTimer); renderTimer
 // Read-only access for integration tests; writes still go through editing transactions.
 window.scriptForge = Object.freeze({
   getDocument: () => structuredClone(history.current.document),
+  getLastFountainExport: () => structuredClone(lastFountainExport),
   getSelection: () => readSelection(root) ?? structuredClone(currentSelection),
   getPages: () => structuredClone(pageLayout),
   getFileState: () => session ? { id: session.record.id, dirty: session.dirty, recoveryCurrent: session.recoveryCurrent, fileName: session.record.fileName, autoFile: session.autoFile, recovered: session.recovered, storageError: session.storageError?.message, fileError: session.fileError?.message } : null,
@@ -548,10 +552,7 @@ window.scriptForge = Object.freeze({
 function closeMenu() { toolbarMenus.closeAll(); }
 function updateFileState() {
   if (!session) return;
-  if(cloudOwner && session.generation>session.persistedGeneration){
-    const status=document.querySelector('.forge-sync-status');
-    if(status){status.textContent='Unsaved changes';status.title='';}
-  }
+  if(session.generation>session.persistedGeneration)document.querySelector('.forge-sync-status')?.markPending?.();
   dirty = session.dirty;
   $('disk-save-state').textContent = session.storageError ? 'Save failed' : dirty ? 'Saving…' : 'Saved';
   $('save-state').textContent = session.storageError ? 'Local storage unavailable · export a copy'
@@ -567,7 +568,7 @@ async function saveToLibrary() {
   ioBusy = true;
   updateFileState();
   try { await session.flush();
-    if(cloudOwner){await account.sync?.flush();const latest=await repository.get(session.record.id);notify(latest.cloud.pending?'Saved locally. Cloud synchronization is pending.':'Saved locally and synced.');}
+    if(cloudOwner){await account.sync?.flush();const latest=await repository.get(session.record.id);const state=await repository.getPreference('cloud-state:'+latest.id,{});notify(state.error?'Saved locally. Cloud sync failed: '+state.error.message:latest.cloud.pending?'Saved locally. Cloud synchronization is pending.':'Saved locally and synced.');}
     else notify('Saved in your local library.');
   }
   catch (error) { notify('Could not save: ' + error.message); }

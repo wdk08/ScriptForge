@@ -1,9 +1,68 @@
+import {scriptForgePreference,automaticSyncState} from './sync-preference.js';
 import {forgeAPI} from './forge-api.js';
 import {cloudStore,createCloudSync} from './forge-sync.js';
 import {isDesktop,invokeDesktop} from './desktop.js';
 const listeners=new Set(),syncListeners=new Set();
-export const account={user:null,profile:null,api:null,sync:null,error:null,loading:false,epoch:0};
+export const account={user:null,profile:null,api:null,sync:null,error:null,loading:false,epoch:0,autoSync:false,autoSyncNotice:false,syncPreference:null,syncChoiceRequired:false};
 let ready,registration;
+const preferenceKey='scriptforge-sync-preference-v1',noticeKey='scriptforge-sync-notice-v1';
+let settingsGeneration=0,settingsRefresh,changingPreference=false;
+export async function configureAutomaticSync(){
+ const uid=account.user?.uid;if(!uid||!account.profile||changingPreference?.uid===uid&&changingPreference.epoch===account.epoch)return;
+ const epoch=account.epoch,generation=++settingsGeneration,store=cloudStore(uid);
+ account.autoSync=false; // Pause transfers before the fresh cross-device read.
+ let preference,known=true;
+ try{
+  if(globalThis.navigator?.onLine===false){
+   preference=scriptForgePreference(await store.getPreference(preferenceKey,null));known=Boolean(preference);
+  }else{
+   const settings=await account.api.cloudSettings(true);
+   preference=scriptForgePreference(settings.settings?.scriptForgeSync);
+  }
+  const noticeSeen=await store.getPreference(noticeKey,false);
+  if(epoch!==account.epoch||generation!==settingsGeneration)return;
+  await store.setPreference(preferenceKey,preference);
+  if(epoch!==account.epoch||generation!==settingsGeneration)return;
+  Object.assign(account,automaticSyncState(preference,{noticeSeen,known}));account.error=null;
+ }catch(error){
+  if(epoch===account.epoch&&generation===settingsGeneration){account.error=error;account.autoSync=false;account.autoSyncNotice=false;account.syncChoiceRequired=false;account.syncPreference=null;}
+ }
+}
+export async function acknowledgeSyncNotice(uid=account.user?.uid,epoch=account.epoch){
+ if(uid!==account.user?.uid||epoch!==account.epoch||!account.syncPreference?.enabled)return;
+ await cloudStore(uid).setPreference(noticeKey,true);
+ if(uid!==account.user?.uid||epoch!==account.epoch)return;
+ account.autoSyncNotice=false;
+ // Re-read before resuming: another device may have disabled sync while the
+ // notice was open. A locally displayed notice never overrides that choice.
+ settingsRefresh=null;await refreshAutomaticSync();
+}
+export async function setAutomaticSync(enabled,{resolveLegacy=false,noticeShown=false}={}){
+ const uid=account.user?.uid,epoch=account.epoch;account.api.requireUser(uid);
+ account.autoSync=false;++settingsGeneration;
+ if(changingPreference?.uid===uid&&changingPreference.epoch===epoch)throw new Error('Wait for the current sync choice to finish.');
+ const mutation={uid,epoch};changingPreference=mutation;
+ try{
+ const preference=scriptForgePreference(await account.api.setScriptForgeSync(enabled,{resolveLegacy}));
+ account.api.requireUser(uid);if(epoch!==account.epoch)throw new Error('The account changed. Reopen settings.');
+ const store=cloudStore(uid);await store.setPreference(preferenceKey,preference);
+ if(noticeShown&&enabled)await store.setPreference(noticeKey,true);
+ const noticeSeen=await store.getPreference(noticeKey,false);
+ if(epoch!==account.epoch)return;
+ Object.assign(account,automaticSyncState(preference,{noticeSeen}));account.error=null;
+ notify(); // Present the saved choice/notice before resuming any upload queue.
+ if(account.autoSync)await account.sync?.resume();
+ return preference;
+ }finally{if(changingPreference===mutation)changingPreference=false;}
+}
+export function refreshAutomaticSync(){
+ const uid=account.user?.uid,epoch=account.epoch;if(!uid||!account.profile)return Promise.resolve();
+ if(settingsRefresh?.uid===uid&&settingsRefresh.epoch===epoch)return settingsRefresh.promise;
+ const refresh={uid,epoch};
+ refresh.promise=(async()=>{await configureAutomaticSync();if(epoch!==account.epoch)return;notify();if(account.autoSync)await account.sync?.resume();})().finally(()=>{if(settingsRefresh===refresh)settingsRefresh=null;});
+ settingsRefresh=refresh;return refresh.promise;
+}
+
 const notify=()=>{for(const listener of listeners)listener(account);};
 export const observeAccount=listener=>{listeners.add(listener);return()=>listeners.delete(listener);};
 export const observeSync=listener=>{syncListeners.add(listener);return()=>syncListeners.delete(listener);};
@@ -13,7 +72,7 @@ export function initializeAccount() {
   return new Promise(resolve=>api.sdk.onIdTokenChanged(api.auth,async user=>{
    const epoch=++account.epoch;
    account.sync?.stop();account.sync=null;api.clear();
-   account.user=user;account.profile=null;account.error=null;account.loading=true;notify();
+   ++settingsGeneration;account.autoSync=false;account.autoSyncNotice=false;account.syncPreference=null;account.syncChoiceRequired=false;account.user=user;account.profile=null;account.error=null;account.loading=true;notify();
    if(user)try {
     await registration?.catch(()=>{});
     let profile;
@@ -30,7 +89,8 @@ export function initializeAccount() {
     if(epoch!==account.epoch)return;
     account.profile=profile;
     if(profile){
-     account.sync=createCloudSync({store:cloudStore(user.uid),api,uid:user.uid,onState:state=>{if(epoch===account.epoch)for(const listener of syncListeners)listener(state);}});
+     await configureAutomaticSync();if(epoch!==account.epoch)return;
+     if(!account.sync)account.sync=createCloudSync({store:cloudStore(user.uid),api,uid:user.uid,enabled:()=>account.user?.uid===user.uid&&account.autoSync,onState:state=>{if(epoch===account.epoch)for(const listener of syncListeners)listener(state);}});
      await account.sync.resume();
     }
    }catch(error){if(epoch===account.epoch)account.error=error;}
@@ -60,7 +120,9 @@ export async function refreshAccount() {
  account.profile=profile;account.error=null;
  if(profile)await cloudStore(user.uid).setPreference('profile-cache',profile);
  else{account.sync?.stop();account.sync=null;}
- if(profile&&!account.sync){account.sync=createCloudSync({store:cloudStore(user.uid),api:account.api,uid:user.uid,onState:s=>{for(const f of syncListeners)f(s);}});await account.sync.resume();}
+ if(profile)await configureAutomaticSync();
+ if(epoch!==account.epoch)return;
+ if(profile&&!account.sync){account.sync=createCloudSync({store:cloudStore(user.uid),api:account.api,uid:user.uid,enabled:()=>account.user?.uid===user.uid&&account.autoSync,onState:s=>{for(const f of syncListeners)f(s);}});await account.sync.resume();}
  notify();
 }
 export async function googleSignIn() {
@@ -78,4 +140,8 @@ export async function googleSignIn() {
   throw new Error('Google sign-in expired. Try again.');
  }finally{await invokeDesktop('desktop_forge',{action:'google-auth-cancel',body:{state:pending.state}}).catch(()=>{});}
 }
-if(typeof window!=='undefined')window.addEventListener('online',()=>{if(account.user)void refreshAccount().then(()=>account.sync?.flush()).catch(error=>{account.error=error;notify();});});
+if(typeof window!=='undefined'){
+ const refresh=()=>{if(account.user)void refreshAutomaticSync().then(()=>account.sync?.flush()).catch(error=>{account.error=error;notify();});};
+ window.addEventListener('online',refresh);window.addEventListener('focus',refresh);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh();});
+}

@@ -5,3 +5,7 @@
 ::highlight(scriptforge-selection){background:rgba(118,27,41,.26);color:inherit}
 
 .sf-selection-overlay{position:fixed;inset:0;pointer-events:none;z-index:12}.sf-selection-overlay span{position:absolute;background:rgba(118,27,41,.26)}
+
+.card-title-row{display:flex;align-items:center;gap:8px;min-width:0}.card-title-row .card-title{min-width:0}.forge-sync-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;padding:4px;border:0;background:transparent;color:inherit;opacity:.65;cursor:pointer;vertical-align:middle}.forge-sync-icon[data-state="Sync failed"],.forge-sync-icon[data-state="Conflict detected"]{color:#c94353;opacity:1}.forge-sync-icon[data-state="Syncing"] svg{animation:forge-sync-pulse 1s ease-in-out infinite}.forge-sync-icon:focus-visible{outline:2px solid #761B29;outline-offset:2px}.forge-sync-icon[hidden]{display:none}@keyframes forge-sync-pulse{50%{opacity:.3}}@media(prefers-reduced-motion:reduce){.forge-sync-icon[data-state="Syncing"] svg{animation:none}}
+
+.editor-title-row{display:flex;align-items:center;gap:6px;max-width:100%}.editor-title-row #document-title{min-width:0}.editor-title-row .forge-sync-icon{height:24px}

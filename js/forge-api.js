@@ -1,3 +1,4 @@
+import {byteSize,MAX_CHUNKS} from './cloud-fountain.js';
 import {isDesktop} from './desktop.js';
 import {forgeEnvironment} from './forge-config.js';
 let pending;
@@ -23,27 +24,29 @@ async function initialize() {
   const result=await sdk.getDocs(sdk.query(sdk.collection(db,path),...constraints));
   return {items:result.docs.map(s=>({...s.data(),id:s.id})),cursor:result.size===Math.min(50,size)?result.docs.at(-1):null};
  };
- let flagCache,settingsCache;
+ let flagCache,settingsCache,settingsReadGeneration=0;
  const flags=async(force=false)=>{if(force||!flagCache||flagCache.until<Date.now())flagCache={value:await get('config/client')??{},until:Date.now()+60000};return flagCache.value;};
  const requireUser=uid=>{if(!auth.currentUser||auth.currentUser.uid!==uid)throw new Error('Sign in to the account that owns this cloud project.');};
- const cloudSettings=async()=>{
+ const cloudSettings=async(force=false)=>{
   const uid=auth.currentUser?.uid;requireUser(uid);
-  if(!settingsCache||settingsCache.uid!==uid||settingsCache.until<Date.now()){
-   let value=await get('users/'+uid);
+  if(force||!settingsCache||settingsCache.uid!==uid||settingsCache.until<Date.now()){
+   const generation=++settingsReadGeneration;let value=await get('users/'+uid);
    if(!value){await call('initializeAccount');value=await get('users/'+uid);}
-   settingsCache={uid,until:Date.now()+60000,value};
+   requireUser(uid);if(generation===settingsReadGeneration)settingsCache={uid,until:Date.now()+60000,value};return value;
   }
   return settingsCache.value;
  };
- const setCloudEnabled=async enabled=>{
-  const uid=auth.currentUser?.uid;requireUser(uid);await cloudSettings();requireUser(uid);
-  await sdk.updateDoc(sdk.doc(db,'users',uid),{'settings.cloudSyncEnabled':enabled,updatedAt:sdk.serverTimestamp()});
-  settingsCache=null;
+ const setScriptForgeSync=async(enabled,{resolveLegacy=false}={})=>{
+  const uid=auth.currentUser?.uid;requireUser(uid);
+  ++settingsReadGeneration;settingsCache=null;
+  try{const preference=await call('setScriptForgeSync',{enabled,...(resolveLegacy?{resolveLegacy:true}:{})});requireUser(uid);return preference;}finally{++settingsReadGeneration;settingsCache=null;}
  };
  const saveProject=async({uid,id,title,expectedRevision,chunks,baseChunks=[]})=>{
   requireUser(uid);
+  if(!Array.isArray(chunks)||!chunks.length||chunks.length>MAX_CHUNKS||chunks.some(text=>typeof text!=='string'||byteSize(text)>100000))throw new Error('Invalid UTF-8 cloud snapshot chunks. Your local screenplay is preserved.');
   if(!title.trim()||title.length>160)throw new Error('Cloud screenplay titles must contain 1–160 characters.');
-  if(!(await cloudSettings())?.settings?.cloudSyncEnabled)throw new Error('Cloud saving is paused in Account settings. Changes remain saved locally.');
+  const preference=(await cloudSettings())?.settings?.scriptForgeSync;
+  if(preference?.version!==1||preference.enabled!==true)throw new Error('Cloud saving is paused in Account settings. Changes remain saved locally.');
   if(!(await flags()).cloudSyncEnabled)throw new Error('Cloud saving is currently disabled. Changes remain saved locally.');
   if(expectedRevision===0){
    if(chunks.length>8)throw new Error('Cloud snapshot exceeds eight chunks.');
@@ -103,5 +106,5 @@ async function initialize() {
   const response=await fetch(base+'downloadManaged?fileId='+encodeURIComponent(fileId),{cache:'no-store',headers:{Authorization:'Bearer '+await user.getIdToken()}});
   requireUser(user.uid);if(!response.ok)throw new Error('The file is unavailable.');return response.blob();
  };
- return {sdk,auth,db,environment,call,get,page,flags,cloudSettings,setCloudEnabled,saveProject,loadProject,upload,managed,requireUser,clear:()=>{flagCache=null;settingsCache=null;}};
+ return {sdk,auth,db,environment,call,get,page,flags,cloudSettings,setScriptForgeSync,saveProject,loadProject,upload,managed,requireUser,clear:()=>{flagCache=null;settingsCache=null;++settingsReadGeneration;}};
 }

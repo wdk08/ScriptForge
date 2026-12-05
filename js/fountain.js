@@ -203,7 +203,7 @@ export function serializeFountain(doc, { canonical = false } = {}) {
   let previousMeaningful = null;
   for (const el of doc.elements) {
     if (canonical && el.type !== 'whitespace') {
-      const attached = ['dialogue', 'parenthetical'].includes(el.type)
+      const attached = ['dialogue', 'parenthetical', 'lyric'].includes(el.type)
         && ['character', 'dialogue', 'parenthetical', 'lyric'].includes(previousMeaningful?.type);
       const titleAttached = el.type === 'titleField' && previousMeaningful?.type === 'titleField';
       const blankAction=previousMeaningful?.type!=='titleField'&&((el.type==='action'&&!el.text.trim())||(previousMeaningful?.type==='action'&&!previousMeaningful.text.trim()));
@@ -216,7 +216,7 @@ export function serializeFountain(doc, { canonical = false } = {}) {
     else if (el.type === 'whitespace') append(el.text);
     else {
       if (hasOutput && !endings) append(newline);
-      if (!imported && previous && !['dialogue', 'parenthetical'].includes(el.type)
+      if (!imported && previous && !['dialogue', 'parenthetical', 'lyric'].includes(el.type)
         && !(el.type === 'titleField' && previous.type === 'titleField')) append(newline);
       const end = el.source?.raw.match(/(\r\n|\n|\r)$/)?.[0] ?? (imported ? '' : newline);
       append(encode(el, newline) + end);
@@ -227,7 +227,10 @@ export function serializeFountain(doc, { canonical = false } = {}) {
   const output = chunks.join('');
   const reparsed = parseFountain(output);
   if (JSON.stringify(meaningfulContent(doc)) !== JSON.stringify(meaningfulContent(reparsed))) {
-    throw new Error('Cannot export this element arrangement without changing its meaning. Add appropriate blank separators or correct the element syntax. The document has not been changed.');
+    const expected=meaningfulContent(doc),actual=meaningfulContent(reparsed);let index=expected.findIndex((el,n)=>JSON.stringify(el)!==JSON.stringify(actual[n]));if(index<0)index=Math.min(expected.length,actual.length);
+    const element=doc.elements.filter(el=>el.type!=='whitespace')[index];
+    const error=new Error('Cannot export this element arrangement without changing its meaning. First mismatch: '+(element?.type??'element')+' at screenplay element '+(index+1)+', reimported as '+(actual[index]?.type??'missing')+'. The document has not been changed.');
+    error.fountainMismatch={index:index+1,elementId:element?.id,expected:expected[index],actual:actual[index]};throw error;
   }
   return output;
 }

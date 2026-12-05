@@ -1,4 +1,4 @@
-import {account,initializeAccount,observeAccount,refreshAccount,registerAccount,googleSignIn,waitForAccount} from './forge-account.js';
+import {account,initializeAccount,observeAccount,refreshAccount,registerAccount,googleSignIn,waitForAccount,setAutomaticSync,refreshAutomaticSync,acknowledgeSyncNotice} from './forge-account.js';
 import {forgeEnvironment,forgeOrigin,profileURL} from './forge-config.js';
 import {isDesktop,invokeDesktop} from './desktop.js';
 export function h(tag,attrs={},...children) {
@@ -14,7 +14,7 @@ export function h(tag,attrs={},...children) {
 export const button=(label,click)=>h('button',{type:'button',onclick:click},label);
 export const field=(label,node)=>h('label',{},label,node);
 export function dialog(title) {
- const element=h('dialog',{class:'forge-dialog','aria-label':title}),body=h('div',{class:'forge-stack'}),status=h('p',{role:'status'});
+ const element=h('dialog',{class:'forge-dialog','aria-label':title,'data-account-owner':account.user?.uid??''}),body=h('div',{class:'forge-stack'}),status=h('p',{role:'status'});
  element.append(h('h1',{},title),body,status,button('Close',()=>element.close()));
  element.addEventListener('close',()=>element.remove());document.body.append(element);element.showModal();
  return {element,body,status};
@@ -59,7 +59,7 @@ export function authDialog() {
     else if(mode==='reset'){await api.sdk.sendPasswordResetEmail(api.auth,email.value);return 'Check your email for a recovery link.';}
     else {await api.sdk.signInWithEmailAndPassword(api.auth,email.value,password.value);await refreshAccount();}
     if(!account.profile)render();
-   });});modal.body.append(form);
+   });});modal.body.append(form,h('p',{},'Automatic Cloud Sync can upload existing local screenplays to your account. You will see the upload notice and any required choice before uploads begin.'));
    if(!setup)modal.body.append(button('Continue with Google',event=>busy(event.currentTarget,modal.status,async()=>{await googleSignIn();await refreshAccount();if(!account.profile)render();})),button(mode==='register'?'Sign in':'Create account',()=>render(mode==='register'?'signin':'register')),button('Forgot password?',()=>render('reset')));
   }
   render();
@@ -69,9 +69,9 @@ function settings() {
  const modal=dialog('Account settings'),user=account.user,epoch=account.epoch;
  const name=h('input',{value:account.profile?.displayName??'',maxLength:80});
  const cloud=h('input',{type:'checkbox',disabled:true});
- modal.body.append(field('Enable cloud synchronization',cloud));
- void account.api.cloudSettings().then(settings=>{if(epoch!==account.epoch)return;cloud.checked=settings.settings.cloudSyncEnabled;cloud.disabled=false;}).catch(error=>{modal.status.textContent=error.message;});
- cloud.addEventListener('change',()=>busy(cloud,modal.status,async()=>{await account.api.setCloudEnabled(cloud.checked);if(cloud.checked)await account.sync?.resume();}));
+ modal.body.append(field('Automatic Cloud Sync',cloud),h('p',{},'When enabled, existing local screenplays and new edits upload automatically to your account. Turning this off keeps local and cloud copies.'));
+ void refreshAutomaticSync().then(()=>{if(epoch!==account.epoch)return;if(account.error)throw account.error;cloud.checked=account.syncPreference?.enabled===true;cloud.disabled=false;if(account.syncChoiceRequired)modal.body.append(button('Keep local only',event=>busy(event.currentTarget,modal.status,()=>setAutomaticSync(false,{resolveLegacy:true,noticeShown:true}))));if(account.autoSyncNotice)modal.body.append(button('Start automatic sync',event=>busy(event.currentTarget,modal.status,()=>acknowledgeSyncNotice(user.uid,epoch))));}).catch(error=>{modal.status.textContent=error.message;});
+ cloud.addEventListener('change',()=>busy(cloud,modal.status,async()=>{if(epoch!==account.epoch)throw new Error('The account changed. Reopen settings.');const requested=cloud.checked,preference=await setAutomaticSync(requested,{resolveLegacy:account.syncChoiceRequired,noticeShown:requested});cloud.checked=preference.enabled;return preference.enabled!==requested?'The saved choice from another device was kept. You can change it here.':'';}));
 
  modal.body.append(h('p',{},'@'+account.profile.username),field('Display name',name),button('Save display name',event=>busy(event.currentTarget,modal.status,async()=>{
   account.api.requireUser(user.uid);await account.api.call('updateProfile',{displayName:name.value});if(epoch===account.epoch)await refreshAccount();
@@ -83,10 +83,28 @@ export function setupAccountMenu() {
  const menu=h('details',{class:'forge-account'}),summary=h('summary',{},'Sign in'),content=h('div',{class:'forge-account-options'});
  menu.append(summary,content);target.append(menu);
  const render=()=>{
+  for(const modal of document.querySelectorAll('.forge-dialog[data-account-owner]'))if(modal.dataset.accountOwner&&modal.dataset.accountOwner!==account.user?.uid&&modal.getAttribute('aria-label')!=='ForgeStudios account'){modal.close();modal.remove();}
+  const onboarding=document.querySelector('.forge-sync-onboarding');
+  const mode=account.syncChoiceRequired?'choice':account.autoSyncNotice?'notice':null;
+  if(onboarding&&(!mode||onboarding.dataset.mode!==mode)){onboarding.close();onboarding.remove();}
+  if(mode&&!document.querySelector('.forge-sync-onboarding')&&!document.querySelector('dialog[aria-label="Account settings"]')){
+   const uid=account.user.uid,epoch=account.epoch;
+   const notice=dialog(mode==='choice'?'Choose Automatic Cloud Sync':'Automatic Cloud Sync');notice.element.classList.add('forge-sync-onboarding');notice.element.dataset.mode=mode;
+   notice.body.append(h('p',{},'Enabling Automatic Cloud Sync uploads existing local screenplays and new edits to this account. Local recovery stays on this device. This setting does not change other Forge apps.'));
+   if(mode==='choice'){
+    notice.body.append(button('Enable automatic sync',event=>busy(event.currentTarget,notice.status,async()=>{await setAutomaticSync(true,{resolveLegacy:true,noticeShown:true});notice.element.close();})),button('Keep local only',event=>busy(event.currentTarget,notice.status,async()=>{await setAutomaticSync(false,{resolveLegacy:true,noticeShown:true});notice.element.close();})));
+    notice.element.lastElementChild.textContent='Not now';
+   }else{
+    notice.body.append(button('Keep local only',event=>busy(event.currentTarget,notice.status,async()=>{await setAutomaticSync(false,{noticeShown:true});notice.element.close();})));
+    notice.element.lastElementChild.textContent='Continue';
+    notice.element.addEventListener('close',()=>{void acknowledgeSyncNotice(uid,epoch).catch(error=>{account.error=error;});},{once:true});
+   }
+  }
   summary.textContent=account.user?(account.profile?.displayName??'Account'):'Sign in';content.replaceChildren();
   if(!account.user)content.append(button('Sign in / Create account',()=>authDialog().catch(()=>{})));
   else {
    const profile=account.profile;
+   if(account.error)content.append(h('span',{role:'status'},'Cloud synchronization paused: '+account.error.message));
    if(profile){content.append(h('strong',{},profile.displayName),h('span',{},'@'+profile.username));if(profile.official===true)content.append(h('span',{'aria-label':'Official account'},'✓ Official'));
     content.append(button('Account settings',settings),button('My ForgeStudios profile',()=>external(profileURL(account.user.uid))),button('My published works',()=>external(profileURL(account.user.uid))));
     const epoch=account.epoch;if(profile.pictureFileId)void account.api.managed(profile.pictureFileId).then(blob=>{

@@ -1,15 +1,19 @@
-import {saveCloudCopy,openCloudEditor} from './forge-projects.js';
+import {syncIndicator,renameScreenplay} from './forge-projects.js';
+import {account,observeAccount,observeSync} from './forge-account.js';
 import {publishingDialog} from './forge-publish.js';
 import {setupCloudLibrary} from './forge-projects.js';
 import {setupWritingStatistics} from './writing-statistics.js';
-import { backups } from './backups.js';
+import {forgeEnvironment} from './forge-config.js';
+import { backups,BackupService,IndexedDBBackupStore } from './backups.js';
 import { setupVoiceLibrary } from './voice-library.js';
-import { libraryRepository as repository } from './managed-library.js';
+import {unifiedRepository as repository,synchronizeLibrary,librarySyncError} from './forge-library.js';
 import { fileService, fountainFilename } from './files.js';
 import { importManagedFile, createDraft } from './library.js';
 import { exportPDF } from './pdf-export.js';
 import { fountainForSaving } from './session.js';
 const $ = id => document.getElementById(id);
+const accountBackups=new Map();
+function backupService(record){if(!record.cloud)return backups;const uid=record.cloud.ownerUid;if(!accountBackups.has(uid))accountBackups.set(uid,new BackupService(new IndexedDBBackupStore(undefined,'scriptforge-backups:'+forgeEnvironment().mode+':'+uid)));return accountBackups.get(uid);}
 let records = [], errorSource, pendingDelete, undoDelete, suspended = false;
 function error(message, source = 'action') { errorSource = source; $('library-error').hidden = false; $('library-error').textContent = message; }
 const go = id => { location.href = `./editor.html?id=${encodeURIComponent(id)}`; };
@@ -44,9 +48,8 @@ function render() {
     const pdfButton = document.createElement('button'); pdfButton.textContent = 'Export as PDF';
     const publishButton=document.createElement('button');publishButton.textContent='Publish';
     publishButton.onclick=()=>publishingDialog(()=>record.recovery.document).catch(failure=>error(failure.message));
-    const cloudButton=document.createElement('button');cloudButton.textContent='Save to cloud';
-    cloudButton.onclick=async()=>{cloudButton.disabled=true;try{openCloudEditor(await saveCloudCopy(record.recovery.document));}catch(failure){error(failure.message);}finally{cloudButton.disabled=false;}};
-    options.append(cloudButton,publishButton);
+    const renameButton=document.createElement('button');renameButton.textContent='Rename';renameButton.onclick=()=>{menu.open=false;renameScreenplay(record);};
+    options.append(renameButton,publishButton);
 
     pdfButton.addEventListener('click', async () => {
       menu.open = false;
@@ -66,12 +69,13 @@ function render() {
     });
     deleteButton.addEventListener('click', () => {
       menu.open = false; pendingDelete = record;
-      $('delete-script-description').textContent = `Remove “${record.title}” from your screenplay library?`;
+      $('delete-script-description').textContent = record.cloud ? `Delete “${record.title}” from this account on all devices? Recovery and a backup remain on this device. Pending changes on another device will require conflict resolution.` : `Remove “${record.title}” from your screenplay library?`;
       $('delete-script-dialog').showModal();
     });
     menu.addEventListener('toggle', () => { if (menu.open) for (const other of document.querySelectorAll('.card-menu[open]')) if (other !== menu) other.open = false; });
     options.append(pdfButton, exportButton, deleteButton); menu.append(trigger, options);
-    body.append(menu, label, title, time);
+    const heading=document.createElement('div');heading.className='card-title-row';heading.append(title);if(record.cloud)heading.append(syncIndicator(record));
+    body.append(menu,...(record.cloud?[]:[label]),heading,time);
     if (record.originalFileName) {
       const filename = document.createElement('div');
       filename.className = 'card-filename';
@@ -87,7 +91,7 @@ function render() {
 let pendingCreation = 0;
 window.scriptForgePrepareUpdate = async () => {
   if (pendingCreation) throw new Error('Wait for the screenplay file operation to finish.');
-  await backups.queue;
+  await Promise.all([backups.queue,...[...accountBackups.values()].map(service=>service.queue)]);
   return () => {};
 };
 async function action(button, task) {
@@ -101,10 +105,10 @@ $('confirm-delete-script').addEventListener('click', async () => {
   if (!pendingDelete) return;
   $('confirm-delete-script').disabled = true;
   try {
-    await backups.capture(pendingDelete.recovery.document, 'Before Library Removal');
+    await backupService(pendingDelete).capture(pendingDelete.recovery.document, 'Before Library Removal');
     undoDelete = await repository.archive(pendingDelete.id, pendingDelete.revision);
     pendingDelete = null; $('delete-script-dialog').close();
-    $('library-notice-message').textContent = 'Screenplay removed from the library. ';
+    $('library-notice-message').textContent = undoDelete.cloud?'Removed locally. Cloud deletion is queued; a recovery backup is preserved. ':'Screenplay removed from the library. ';
     $('undo-delete-script').hidden = false; $('library-notice').hidden = false;
     await refreshLibrary();
   } catch (failure) { $('delete-script-dialog').close(); error(`Could not delete: ${failure.message}`); }
@@ -127,23 +131,26 @@ $('search').addEventListener('input', render);
 $('sample-script').addEventListener('click', () => { location.href = './editor.html?sample=1'; });
 let refreshTask = null, refreshAgain = false, renderedRecords = null;
 const recordSignature = rows => JSON.stringify(rows.map(row => [row.id, row.revision, row.title,
-  row.modifiedAt, row.fileName, Boolean(row.handle), row.downloadOnly, row.recovery?.dirty]));
+  row.modifiedAt, row.cloud?.pending, row.fileName, Boolean(row.handle), row.downloadOnly, row.recovery?.dirty]));
 function refreshLibrary() {
   if (suspended) return Promise.resolve();
   if (refreshTask) { refreshAgain = true; return refreshTask; }
   if (renderedRecords === null) $('library-count').textContent = 'Loading screenplays…';
   refreshTask = (async () => {
     try {
+      const owner=account.user?.uid??null;
       let latest;
       try { latest = await repository.list(); }
       catch (error) {
         if (error.name !== 'StorageTimeoutError') throw error;
         repository.reconnect(); latest = await repository.list();
       }
+      if(owner!==(account.user?.uid??null)){refreshAgain=true;return;}
       const signature = recordSignature(latest);
       records = latest;
       if (signature !== renderedRecords) { render(); renderedRecords = signature; }
-      if (repository.migrationIssue) error(repository.migrationIssue, 'refresh');
+      if(librarySyncError)error('Cloud synchronization could not finish. Your local screenplays are preserved. '+librarySyncError.message,'sync');
+      else if (repository.migrationIssue) error(repository.migrationIssue, 'refresh');
       else if (errorSource !== 'action') $('library-error').hidden = true;
       $('memory-editor').hidden = true;
     } catch (failure) {
@@ -158,7 +165,9 @@ function refreshLibrary() {
   });
   return refreshTask;
 }
-repository.subscribe(refreshLibrary);
+observeSync(state=>{if(state.id!==undoDelete?.id||!undoDelete?.cloud)return;if(state.status==='Sync failed'||state.status==='Conflict detected')$('library-notice-message').textContent='Cloud deletion could not finish: '+(state.error?.message??state.status)+'. Use Undo to restore the library entry and resolve it. ';else if(state.status==='Synced')$('library-notice-message').textContent='Screenplay deleted from the cloud. A local recovery backup is preserved. ';});
+repository.subscribe(()=>{renderedRecords=null;void refreshLibrary();});
+observeAccount(()=>{records=[];renderedRecords=null;render();void refreshLibrary();});
 function returnToLibrary() {
   suspended = false;
   for (const id of ['new-screenplay', 'open-fountain']) $(id).disabled = false;
