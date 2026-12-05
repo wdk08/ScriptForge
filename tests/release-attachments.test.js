@@ -215,3 +215,9 @@ test('a starter that completed between listing and cleanup is rechecked and reus
  m.github.rest.repos.getReleaseAsset=async args=>{Object.assign(m.assets[0],{state:'uploaded',digest:'sha256:'+createHash('sha256').update(bytes).digest('hex')});return get(args);};
  await api.uploadFiles(m.github,repo,options);assert.deepEqual(m.calls,[]);
 });
+
+test('read-only recovery can verify an already published exact release but still refuses any mutation',async()=>{
+ const published={...draft,draft:false};assert.equal(api.assertRelease(published,'1.0.1',commit),published);
+ for(const value of [{...published,prerelease:true},{...published,target_commitish:'b'.repeat(40)},{...published,tag_name:'v9.0.0'}])assert.throws(()=>api.assertRelease(value,'1.0.1',commit));
+ const {options}=await uploadFixture(),m=mock(published);await assert.rejects(api.uploadFiles(m.github,repo,options),/unpublished draft/);assert.deepEqual(m.calls,[]);
+});

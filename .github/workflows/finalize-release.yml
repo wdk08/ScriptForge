@@ -71,10 +71,10 @@ jobs:
             }
             const releases=await github.paginate(github.rest.repos.listReleases,{...context.repo,per_page:100});
             const matches=releases.filter(release=>release.tag_name===`v${version}`);
-            if(matches.length!==1)throw new Error('Exactly one existing unpublished draft is required.');
-            const release=api.assertDraft(matches[0],version,commit);
+            if(matches.length!==1)throw new Error('Exactly one existing matching release is required.');
+            const release=api.assertRelease(matches[0],version,commit);
             try{const {data:ref}=await github.rest.git.getRef({...context.repo,ref:`tags/v${version}`});if(ref.object.type!=='commit'||ref.object.sha!==commit)throw new Error('Existing tag commit mismatch.');}catch(error){if(error.status!==404)throw error;}
-            await api.probeAttachment(github,context.repo,release,version,`${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`);
+            if(release.draft)await api.probeAttachment(github,context.repo,release,version,`${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`);
             core.setOutput('release_id',String(release.id));
       - uses: actions/download-artifact@v4
         with:
@@ -108,19 +108,31 @@ jobs:
             const api=require('./scripts/release-attachments.cjs');
             const plan=JSON.parse(fs.readFileSync('release-upload/upload-plan.json'));
             const id=Number(process.env.RELEASE_ID),version=process.env.RELEASE_VERSION,commit=process.env.APP_COMMIT;
-            const {data:release}=await github.rest.repos.getRelease({...context.repo,release_id:id});api.assertDraft(release,version,commit);
+            const {data:release}=await github.rest.repos.getRelease({...context.repo,release_id:id});api.assertRelease(release,version,commit);
+            const published=!release.draft;
             if(plan.commit!==commit||plan.version!==version)throw new Error('Artifact plan identity mismatch.');
             const names=[...plan.source,...plan.packages,...plan.metadata];
-            for(const group of [plan.source,plan.packages])await api.uploadFiles(github,context.repo,{id,version,commit,reuse:true,files:group.map(n=>`release-upload/${n}`)});
+            if(!published)for(const group of [plan.source,plan.packages])await api.uploadFiles(github,context.repo,{id,version,commit,reuse:true,files:group.map(n=>`release-upload/${n}`)});
             const uploaded=await github.paginate(github.rest.repos.listReleaseAssets,{...context.repo,release_id:id});
             const manifestApi=await import(`${process.env.GITHUB_WORKSPACE}/scripts/validate-update-manifest.mjs`);
-            const bound=manifestApi.bindManifestToAssets(JSON.parse(fs.readFileSync('release-upload/latest.json')),version,uploaded);
-            fs.writeFileSync('release-upload/latest.json',JSON.stringify(bound,null,2)+'\n');
-            await api.uploadFiles(github,context.repo,{id,version,commit,reuse:true,replaceMetadata:true,files:['release-upload/latest.json']});
+            if(published){
+              // Never write or replace public assets. Verify original packages
+              // against the published manifest downloaded by its fixed asset ID.
+              const metadata=uploaded.find(asset=>asset.name==='latest.json');
+              if(!metadata)throw new Error('Published updater manifest missing.');
+              const {data}=await github.request('GET /repos/{owner}/{repo}/releases/assets/{asset_id}',{...context.repo,asset_id:metadata.id,headers:{accept:'application/octet-stream'}});
+              const bytes=Buffer.from(data);
+              if('sha256:'+crypto.createHash('sha256').update(bytes).digest('hex')!==metadata.digest)throw new Error('Published manifest digest mismatch.');
+              fs.writeFileSync('release-upload/latest.json',bytes);
+            }else{
+              const bound=manifestApi.bindManifestToAssets(JSON.parse(fs.readFileSync('release-upload/latest.json')),version,uploaded);
+              fs.writeFileSync('release-upload/latest.json',JSON.stringify(bound,null,2)+'\n');
+              await api.uploadFiles(github,context.repo,{id,version,commit,reuse:true,replaceMetadata:true,files:['release-upload/latest.json']});
+            }
             const assets=await github.paginate(github.rest.repos.listReleaseAssets,{...context.repo,release_id:id});
             const expected=names.map(name=>{const bytes=fs.readFileSync(`release-upload/${name}`);return {name,size:bytes.length,digest:`sha256:${crypto.createHash('sha256').update(bytes).digest('hex')}`};});
             api.verifyAssetSet(assets,expected);
-            require('./scripts/release-attachments.cjs').assertDraft((await github.rest.repos.getRelease({...context.repo,release_id:id})).data,version,commit);
+            api.assertRelease((await github.rest.repos.getRelease({...context.repo,release_id:id})).data,version,commit);
             await import(`${process.env.GITHUB_WORKSPACE}/scripts/validate-update-manifest.mjs`).then(m=>m.validateManifest(JSON.parse(fs.readFileSync('release-upload/latest.json')),version,assets));
             fs.writeFileSync('release-assets.json',JSON.stringify(assets));
       - name: Publish only the exact verified draft
@@ -132,7 +144,7 @@ jobs:
           script: |
             const fs=require('node:fs'),crypto=require('node:crypto'),api=require('./scripts/release-attachments.cjs');
             const id=Number(process.env.RELEASE_ID),version=process.env.RELEASE_VERSION,commit=process.env.APP_COMMIT;
-            api.assertDraft((await github.rest.repos.getRelease({...context.repo,release_id:id})).data,version,commit);
+            const release=api.assertRelease((await github.rest.repos.getRelease({...context.repo,release_id:id})).data,version,commit);
             const expected=JSON.parse(fs.readFileSync('release-assets.json'));
             const assets=await github.paginate(github.rest.repos.listReleaseAssets,{...context.repo,release_id:id});
             api.verifyAssetSet(assets,expected);
@@ -142,7 +154,7 @@ jobs:
             if('sha256:'+crypto.createHash('sha256').update(bytes).digest('hex')!==metadata.digest)throw new Error('Manifest download digest mismatch.');
             const manifestApi=await import(`${process.env.GITHUB_WORKSPACE}/scripts/validate-update-manifest.mjs`);
             manifestApi.validateManifest(JSON.parse(bytes.toString()),version,assets);
-            await api.publishDraft(github,context.repo,{id,version,commit});
+            if(release.draft)await api.publishDraft(github,context.repo,{id,version,commit});
       - name: Verify public updater discovery and platform downloads
         if: inputs.publish
         run: |

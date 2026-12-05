@@ -29,3 +29,11 @@ Uploads retry transient API/network failures at most four times with exponential
 backoff (normally 1, 2 and 4 seconds). Permission errors and content mismatches
 fail immediately; long server-requested rate-limit waits stop rather than loop.
 The recovery workflow does not compile installers and never mixes app commits.
+
+If GitHub denies publication of an older app commit because workflow files differ
+from current main, its Actions token may lack workflow-write permission. Do not
+add credentials to source or weaken commit checks. After all asset/source checks
+pass, an authorized maintainer can complete the guarded tag/publication step
+using their existing GitHub identity. Recovery can then verify an already-public
+matching release read-only (no uploads or replacements), preserving the original
+artifact provenance and triggering the usual automatic Hosting verification.

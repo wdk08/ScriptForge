@@ -1,6 +1,10 @@
 // Copyright (C) 2026 wdk08. SPDX-License-Identifier: GPL-3.0-only
 const fs = require('node:fs');
 
+function assertRelease(release, version, commit) {
+  if (!release || release.prerelease || release.tag_name !== `v${version}` || release.target_commitish !== commit) throw new Error('Expected the exact stable release tag and application commit.');
+  return release;
+}
 function assertDraft(release, version, commit) {
   if (!release?.draft || release.prerelease || release.tag_name !== `v${version}` ||
       (commit && release.target_commitish !== commit)) throw new Error('Expected an accessible unpublished draft with the exact tag and commit.');
@@ -141,4 +145,4 @@ function verifyRun(run, jobs, workflowId, commit) {
     }
   }
 }
-module.exports = {assertDraft, ensureDraft, uploadFiles, probeAttachment, probeTagPermissions, publishDraft, verifyRun, retryGitHub, verifyAssetSet};
+module.exports = {assertRelease, assertDraft, ensureDraft, uploadFiles, probeAttachment, probeTagPermissions, publishDraft, verifyRun, retryGitHub, verifyAssetSet};
