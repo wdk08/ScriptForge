@@ -11,12 +11,14 @@ import {prepareArtifacts,sha256} from '../scripts/prepare-verified-release.mjs';
 const commit='a25cc9dcc89a8acf0301fa303a324e94a3413942',repo={owner:'wdk08',repo:'ScriptForge'};
 const draft={id:42,tag_name:'v1.0.1',name:'ScriptForge v1.0.1',draft:true,prerelease:false,target_commitish:commit};
 function mock(initial=draft,{denied=false,missing=false,tagExists=false}={}){
- let release={...initial};const calls=[];
+ let release={...initial};const calls=[],assets=[];
  const repos={listReleases:()=>{},getRelease:async()=>{if(missing)throw Object.assign(Error('not found'),{status:404});return {data:release}},
   updateRelease:async args=>{calls.push(['patch',args]);release={...release,...args};return {data:release}},
-  uploadReleaseAsset:async args=>{if(denied)throw Object.assign(Error('forbidden'),{status:403});calls.push(['upload',args]);return {data:{id:99,name:args.name,size:args.data.length,state:'uploaded'}}},
-  deleteReleaseAsset:async args=>calls.push(['delete',args])};
- return {calls,github:{paginate:async()=>[release],rest:{repos,git:{getRef:async()=>{if(tagExists)return {};throw Object.assign(Error('not found'),{status:404})}}}}};
+  listReleaseAssets:()=>{},
+  getReleaseAsset:async args=>({data:assets.find(asset=>asset.id===args.asset_id)}),
+  uploadReleaseAsset:async args=>{if(denied)throw Object.assign(Error('forbidden'),{status:403});calls.push(['upload',args]);const asset={id:99+assets.length,name:args.name,size:args.data.length,digest:'sha256:'+createHash('sha256').update(args.data).digest('hex'),state:'uploaded'};assets.push(asset);return {data:asset}},
+  deleteReleaseAsset:async args=>{calls.push(['delete',args]);const index=assets.findIndex(asset=>asset.id===args.asset_id);if(index>=0)assets.splice(index,1);}};
+ return {calls,assets,github:{paginate:async method=>method===repos.listReleaseAssets?[...assets]:[release],rest:{repos,git:{getRef:async()=>{if(tagExists)return {};throw Object.assign(Error('not found'),{status:404})}}}}};
 }
 test('repairs an untagged draft with an explicit tag, then reads back its identity',async()=>{
  const m=mock({...draft,tag_name:'untagged-placeholder'});assert.equal((await api.ensureDraft(m.github,repo,{version:'1.0.1',commit,refresh:true})).tag_name,'v1.0.1');assert.equal(m.calls[0][1].tag_name,'v1.0.1');
@@ -109,10 +111,10 @@ test('all three updater platforms bind to exact asset IDs despite draft untagged
 test('retry reuses only identical uploaded bytes and replaces only latest.json metadata',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'scriptforge-reuse-test-')),file=join(dir,'source.tar.gz');await writeFile(file,'source');
  const existing={id:7,name:'source.tar.gz',size:6,digest:`sha256:${createHash('sha256').update('source').digest('hex')}`,state:'uploaded'};
- const m=mock();m.github.rest.repos.listReleaseAssets=()=>{};m.github.paginate=async()=>[existing];
+ const m=mock();m.assets.push(existing);
  await api.uploadFiles(m.github,repo,{id:42,version:'1.0.1',commit,files:[file],reuse:true});assert.deepEqual(m.calls,[]);
  await writeFile(file,'changed');await assert.rejects(api.uploadFiles(m.github,repo,{id:42,version:'1.0.1',commit,files:[file],reuse:true,replaceMetadata:true}),/bytes differ/);assert.deepEqual(m.calls,[]);
- const latest=join(dir,'latest.json');await writeFile(latest,'new metadata');m.github.paginate=async()=>[{...existing,name:'latest.json'}];
+ const latest=join(dir,'latest.json');await writeFile(latest,'new metadata');m.assets.splice(0,m.assets.length,{...existing,name:'latest.json'});
  await api.uploadFiles(m.github,repo,{id:42,version:'1.0.1',commit,files:[latest],reuse:true,replaceMetadata:true});assert.deepEqual(m.calls.map(c=>c[0]),['delete','upload']);
 });
 
@@ -142,4 +144,62 @@ test('official release publishes same-run installed-update tested bytes without 
  assert.match(attachment,/prepare-verified-release\.mjs/);assert.doesNotMatch(attachment,/tauri-action|tauri build|matrix:/);
  assert.match(attachment,/matches\[0\]\.digest!==digest/);
  assert.match(await readFile('scripts/test-installed-update.mjs','utf8'),/const fromVersion = '1\.1\.1'/);
+});
+
+const instantRetry={sleep:async()=>{}};
+async function uploadFixture(){const dir=await mkdtemp(join(tmpdir(),'scriptforge-retry-test-')),file=join(dir,'ScriptForge_1.0.1_aarch64.app.tar.gz');await writeFile(file,'signed bytes');return {file,options:{id:42,version:'1.0.1',commit,files:[file],retry:instantRetry}};}
+test('transient upload failure retries with bounded exponential backoff and verifies the final digest',async()=>{
+ const {options}=await uploadFixture(),m=mock(),upload=m.github.rest.repos.uploadReleaseAsset,delays=[];let attempts=0;
+ m.github.rest.repos.uploadReleaseAsset=async args=>{if(++attempts<4)throw Object.assign(Error('temporary'),{status:500});return upload(args);};
+ await api.uploadFiles(m.github,repo,{...options,retry:{sleep:async ms=>delays.push(ms)}});
+ assert.equal(attempts,4);assert.deepEqual(delays,[1000,2000,4000]);assert.equal(m.assets.length,1);
+});
+test('a lost successful upload response reuses exact server bytes instead of duplicating or rebuilding',async()=>{
+ const {options}=await uploadFixture(),m=mock(),upload=m.github.rest.repos.uploadReleaseAsset;let attempts=0;
+ m.github.rest.repos.uploadReleaseAsset=async args=>{attempts++;await upload(args);throw Object.assign(Error('response lost'),{status:502});};
+ await api.uploadFiles(m.github,repo,options);assert.equal(attempts,1);assert.equal(m.assets.length,1);
+ await api.uploadFiles(m.github,repo,options);assert.equal(attempts,1);
+});
+test('zero-byte starter leftovers are cleaned safely, including an existing verified complete asset',async()=>{
+ const {options}=await uploadFixture(),m=mock();m.assets.push({id:3,name:options.files[0].split('/').at(-1),size:0,state:'starter'});
+ await api.uploadFiles(m.github,repo,options);assert.deepEqual(m.calls.map(c=>c[0]),['delete','upload']);
+ m.assets.push({id:4,name:m.assets[0].name,size:0,state:'starter'});m.calls.length=0;
+ await api.uploadFiles(m.github,repo,options);assert.deepEqual(m.calls.map(c=>c[0]),['delete']);
+});
+test('duplicates, mismatched complete bytes and failed digest readback never silently replace packages',async()=>{
+ const {options}=await uploadFixture();
+ for(const kind of ['duplicate','mismatch','readback']){
+  const m=mock();await api.uploadFiles(m.github,repo,options);m.calls.length=0;
+  if(kind==='duplicate')m.assets.push({...m.assets[0],id:321});
+  if(kind==='mismatch')m.assets[0].digest='sha256:wrong';
+  if(kind==='readback')m.github.rest.repos.getReleaseAsset=async()=>({data:{...m.assets[0],digest:'sha256:wrong'}});
+  await assert.rejects(api.uploadFiles(m.github,repo,options),/Ambiguous|bytes differ|readback/);assert.deepEqual(m.calls,[]);
+ }
+});
+test('persistent server errors stop at four attempts and permission failures stop immediately',async()=>{
+ const {options}=await uploadFixture();
+ for(const status of [500,403,401,422]){const m=mock();let attempts=0;m.github.rest.repos.uploadReleaseAsset=async()=>{attempts++;throw Object.assign(Error('failed'),{status});};
+ await assert.rejects(api.uploadFiles(m.github,repo,options));assert.equal(attempts,status===500?4:1);}
+});
+test('name-conflict reconciliation, network failures and rate limits retry; long server waits fail safely',async()=>{
+ for(const error of [{code:'ECONNRESET'},{status:429},{status:403,response:{headers:{'x-ratelimit-remaining':'0'}}},{status:422,response:{data:{errors:[{resource:'ReleaseAsset',code:'already_exists'}]}}}]){
+  let calls=0;await api.retryGitHub(async()=>{if(++calls===1)throw error;},instantRetry);assert.equal(calls,2);
+ }
+ const delays=[];let calls=0;await api.retryGitHub(async()=>{if(++calls===1)throw {status:429,response:{headers:{'retry-after':'3'}}};},{sleep:async ms=>delays.push(ms)});assert.deepEqual(delays,[3000]);
+ calls=0;await assert.rejects(api.retryGitHub(async()=>{calls++;throw Object.assign(Error('rate limited'),{status:429,response:{headers:{'retry-after':'60'}}});},instantRetry));assert.equal(calls,1);
+});
+test('a draft becoming published during retry prevents subsequent writes',async()=>{
+ const {options}=await uploadFixture(),m=mock();let attempts=0;m.github.rest.repos.uploadReleaseAsset=async()=>{attempts++;throw Object.assign(Error('temporary'),{status:503});};
+ await assert.rejects(api.uploadFiles(m.github,repo,{...options,retry:{sleep:async()=>{m.github.rest.repos.getRelease=async()=>({data:{...draft,draft:false}});}}}),/unpublished draft/);assert.equal(attempts,1);
+});
+
+test('all uploaded assets must retain unique names, IDs, sizes, completed state and exact digests before publication',()=>{
+ const asset={id:7,name:'source.tar.gz',size:10,digest:'sha256:abc',state:'uploaded'},expected=[{...asset}];
+ api.verifyAssetSet([asset],expected);
+ for(const assets of [[],[asset,asset],[{...asset,id:8}],[{...asset,name:'other'}],[{...asset,size:0}],[{...asset,digest:'sha256:wrong'}],[{...asset,state:'starter'}]])assert.throws(()=>api.verifyAssetSet(assets,expected));
+});
+test('transient metadata readback failure reconciles the completed upload without resending it',async()=>{
+ const {options}=await uploadFixture(),m=mock(),get=m.github.rest.repos.getReleaseAsset;let calls=0;
+ m.github.rest.repos.getReleaseAsset=async args=>{if(++calls===1)throw Object.assign(Error('temporary'),{status:503});return get(args);};
+ await api.uploadFiles(m.github,repo,options);assert.equal(m.calls.filter(call=>call[0]==='upload').length,1);assert.equal(calls,2);
 });

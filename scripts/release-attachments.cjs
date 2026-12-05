@@ -26,25 +26,73 @@ async function ensureDraft(github, repo, {version, commit, refresh, body}) {
   const {data:readback} = await github.rest.repos.getRelease({...repo, release_id:release.id});
   return assertDraft(readback, version);
 }
-async function uploadFiles(github, repo, {id, version, commit, files, reuse = false, replaceMetadata = false}) {
-  const {data:release} = await github.rest.repos.getRelease({...repo, release_id:Number(id)});
-  assertDraft(release, version, commit);
-  for (const file of files) {
-    const bytes = fs.readFileSync(file), name = require('node:path').basename(file);
-    if (reuse) {
-      const assets = await github.paginate(github.rest.repos.listReleaseAssets, {...repo, release_id:release.id});
-      const existing = assets.filter(a => a.name === name);
-      if (existing.length > 1) throw new Error(`Ambiguous existing asset: ${name}`);
-      if (existing.length) {
-        const hash = `sha256:${require('node:crypto').createHash('sha256').update(bytes).digest('hex')}`;
-        if (existing[0].size === bytes.length && existing[0].digest === hash && existing[0].state === 'uploaded') continue;
-        if (!replaceMetadata || name !== 'latest.json') throw new Error(`Existing asset bytes differ: ${name}`);
-        await github.rest.repos.deleteReleaseAsset({...repo, asset_id:existing[0].id});
-      }
+function transientGitHubError(error) {
+  const status = Number(error.status ?? error.response?.status), headers = error.response?.headers ?? {};
+  return [408,429,500,502,503,504].includes(status)
+    || status === 403 && (headers['retry-after'] !== undefined || headers['x-ratelimit-remaining'] === '0')
+    || ['ECONNRESET','ETIMEDOUT','EAI_AGAIN','ECONNREFUSED','UND_ERR_CONNECT_TIMEOUT','UND_ERR_SOCKET'].includes(error.code ?? error.cause?.code)
+    || status === 422 && error.response?.data?.errors?.some(item => item.code === 'already_exists' && item.resource === 'ReleaseAsset');
+}
+async function retryGitHub(operation, {attempts=4, baseDelayMs=1000, maxDelayMs=10000, sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}) {
+  if (!Number.isInteger(attempts) || attempts < 1 || attempts > 6 || !Number.isFinite(baseDelayMs) || baseDelayMs < 0 || !Number.isFinite(maxDelayMs) || maxDelayMs < baseDelayMs || maxDelayMs > 30000) throw new Error('Invalid bounded GitHub retry policy.');
+  for (let attempt=0; attempt<attempts; attempt++) {
+    try { return await operation(); }
+    catch (error) {
+      if (attempt === attempts-1 || !transientGitHubError(error)) throw error;
+      const retryAfter=error.response?.headers?.['retry-after'];
+      const seconds=Number(retryAfter), serverDelay=retryAfter===undefined?0:Number.isFinite(seconds)?seconds*1000:Math.max(0,Date.parse(retryAfter)-Date.now());
+      // Never retry earlier than a server-requested wait; fail instead of an
+      // unbounded sleep when GitHub asks for more than this operation permits.
+      if (serverDelay > maxDelayMs) throw error;
+      await sleep(Math.min(maxDelayMs,Math.max(baseDelayMs*2**attempt,serverDelay||0)));
     }
-    const {data:asset} = await github.rest.repos.uploadReleaseAsset({...repo, release_id:release.id, name, data:bytes,
-      headers:{'content-type':'application/octet-stream','content-length':bytes.length}});
-    if (asset.name !== name || asset.size !== bytes.length || asset.state !== 'uploaded') throw new Error(`Upload readback failed: ${name}`);
+  }
+}
+function verifyAsset(asset, {name, size, digest}) {
+  if (asset?.name !== name || asset.size !== size || asset.digest !== digest || asset.state !== 'uploaded') throw new Error(`Upload readback failed: ${name}`);
+}
+function verifyAssetSet(assets, expected) {
+  if (assets.length!==expected.length || new Set(expected.map(asset=>asset.name)).size!==expected.length) throw new Error('Unexpected release asset set.');
+  for (const item of expected) {
+    const matches=assets.filter(asset=>asset.name===item.name);
+    if(matches.length!==1 || item.id!==undefined && matches[0].id!==item.id)throw new Error(`Missing/ambiguous release asset: ${item.name}`);
+    verifyAsset(matches[0],item);
+  }
+}
+async function uploadFiles(github, repo, {id, version, commit, files, reuse = false, replaceMetadata = false, retry}) {
+  const release_id=Number(id);
+  const requireDraft=async()=>assertDraft((await github.rest.repos.getRelease({...repo,release_id})).data,version,commit);
+  for (const file of files) {
+    const bytes=fs.readFileSync(file), name=require('node:path').basename(file);
+    const expected={name,size:bytes.length,digest:'sha256:'+require('node:crypto').createHash('sha256').update(bytes).digest('hex')};
+    await retryGitHub(async()=>{
+      await requireDraft();
+      const assets=await github.paginate(github.rest.repos.listReleaseAssets,{...repo,release_id});
+      const matches=assets.filter(asset=>asset.name===name);
+      const complete=matches.filter(asset=>asset.state==='uploaded');
+      if (complete.length>1 || matches.some(asset=>asset.state!=='uploaded' && !(asset.state==='starter' && asset.size===0))) throw new Error(`Ambiguous existing asset: ${name}`);
+      // Only confirmed zero-byte starter placeholders may be removed implicitly.
+      // Complete mismatched packages are never silently replaced.
+      for (const asset of matches.filter(asset=>asset.state==='starter' && asset.size===0)) {
+        await requireDraft();
+        try { await github.rest.repos.deleteReleaseAsset({...repo,asset_id:asset.id}); } catch (error) { if(error.status!==404)throw error; }
+      }
+      if (complete.length) {
+        const asset=complete[0];
+        if (asset.size===expected.size && asset.digest===expected.digest) {
+          verifyAsset((await github.rest.repos.getReleaseAsset({...repo,asset_id:asset.id})).data,expected);return;
+        }
+        if (!replaceMetadata || name!=='latest.json') throw new Error(`Existing asset bytes differ: ${name}`);
+        await requireDraft();
+        try { await github.rest.repos.deleteReleaseAsset({...repo,asset_id:asset.id}); } catch (error) { if(error.status!==404)throw error; }
+      }
+      await requireDraft();
+      const {data:asset}=await github.rest.repos.uploadReleaseAsset({...repo,release_id,name,data:bytes,
+        headers:{'content-type':'application/octet-stream','content-length':bytes.length}});
+      // Independent readback binds successful writes to their actual SHA-256,
+      // including a retry whose previous response was lost after server commit.
+      verifyAsset((await github.rest.repos.getReleaseAsset({...repo,asset_id:asset.id})).data,expected);
+    },retry);
   }
 }
 async function probeAttachment(github, repo, release, version, suffix) {
@@ -91,4 +139,4 @@ function verifyRun(run, jobs, workflowId, commit) {
     }
   }
 }
-module.exports = {assertDraft, ensureDraft, uploadFiles, probeAttachment, probeTagPermissions, publishDraft, verifyRun};
+module.exports = {assertDraft, ensureDraft, uploadFiles, probeAttachment, probeTagPermissions, publishDraft, verifyRun, retryGitHub, verifyAssetSet};

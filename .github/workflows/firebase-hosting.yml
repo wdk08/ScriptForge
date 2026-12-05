@@ -2,7 +2,7 @@ name: Firebase Hosting after a stable release
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: [Official release]
+    workflows: [Official release, Resume verified release publication]
     types: [completed]
 permissions:
   contents: read
@@ -22,22 +22,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
           persist-credentials: false
-      - name: Require a public stable release of this exact source commit
+      - name: Require a public stable release and resolve its exact application source
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          node --input-type=module <<'JS'
-          import {readFileSync} from 'node:fs';
-          import {execFileSync} from 'node:child_process';
-          const version=JSON.parse(readFileSync('package.json')).version;
-          const release=JSON.parse(execFileSync('gh',['api',`repos/wdk08/ScriptForge/releases/tags/v${version}`],{encoding:'utf8'}));
-          if(release.draft||release.prerelease||release.tag_name!==`v${version}`)throw new Error('A stable published release is required.');
-          let ref=JSON.parse(execFileSync('gh',['api',`repos/wdk08/ScriptForge/git/ref/tags/v${version}`],{encoding:'utf8'})).object;
-          if(ref.type==='tag')ref=JSON.parse(execFileSync('gh',['api',`repos/wdk08/ScriptForge/git/tags/${ref.sha}`],{encoding:'utf8'})).object;
-          if(ref.type!=='commit'||ref.sha!==process.env.RELEASE_COMMIT)throw new Error('Release commit mismatch.');
-          JS
+          RELEASE_WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          RELEASE_WORKFLOW_COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: node scripts/hosting-release.mjs
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.commit }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
