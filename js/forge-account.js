@@ -125,15 +125,19 @@ export async function refreshAccount() {
  if(profile&&!account.sync){account.sync=createCloudSync({store:cloudStore(user.uid),api:account.api,uid:user.uid,enabled:()=>account.user?.uid===user.uid&&account.autoSync,onState:s=>{for(const f of syncListeners)f(s);}});await account.sync.resume();}
  notify();
 }
-export async function googleSignIn() {
- const api=await forgeAPI();
+export async function googleSignIn({signal}={}) {
+ const cancelled=()=>{if(signal?.aborted)throw new Error('Google sign-in cancelled.');};
+ cancelled();
+ const api=account.api??await forgeAPI();
  if(!isDesktop())return api.sdk.signInWithPopup(api.auth,new api.sdk.GoogleAuthProvider());
  const pending=await invokeDesktop('desktop_forge',{action:'google-auth-start',body:{mode:api.environment.mode,authPort:api.environment.ports.auth}});
  try {
   const until=Date.now()+180000;
   while(Date.now()<until) {
+   cancelled();
    const result=await invokeDesktop('desktop_forge',{action:'google-auth-result',body:{state:pending.state}});
    if(result.error)throw new Error(result.error);
+   cancelled();
    if(result.idToken)return api.sdk.signInWithCredential(api.auth,api.sdk.GoogleAuthProvider.credential(result.idToken));
    await new Promise(resolve=>setTimeout(resolve,600));
   }

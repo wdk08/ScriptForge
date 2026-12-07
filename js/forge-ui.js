@@ -34,25 +34,43 @@ export async function requireAccount() {
  if(account.user&&account.profile)return account;
  return authDialog();
 }
+function passwordField(label,name,autocomplete) {
+ const id='forge-'+crypto.randomUUID(),input=h('input',{id,name,type:'password',required:true,autocomplete,autocapitalize:'off',spellcheck:false});
+ const toggle=button('Show',()=>{const visible=input.type==='password';input.type=visible?'text':'password';toggle.textContent=visible?'Hide':'Show';toggle.setAttribute('aria-label',(visible?'Hide ':'Show ')+label.toLowerCase());toggle.setAttribute('aria-pressed',String(visible));});
+ toggle.setAttribute('aria-label','Show '+label.toLowerCase());toggle.setAttribute('aria-controls',id);toggle.setAttribute('aria-pressed','false');
+ return {input,node:h('div',{class:'forge-password-field'},h('label',{htmlFor:id},label),h('div',{class:'forge-password-control'},input,toggle))};
+}
 export function authDialog() {
- const modal=dialog('ForgeStudios account');
+ const modal=dialog('ForgeStudios account'),googleCancellation=new AbortController();
+ modal.element.addEventListener('close',()=>googleCancellation.abort(),{once:true});
  return new Promise((resolve,reject)=>{
   let complete=false;
   const unsubscribe=observeAccount(()=>{if(account.user&&account.profile){complete=true;unsubscribe();modal.element.close();resolve(account);}});
   modal.element.addEventListener('close',()=>{unsubscribe();if(!complete)reject(new Error('Sign-in cancelled.'));},{once:true});
   function render(mode='signin') {
    modal.body.replaceChildren();modal.status.textContent='';
-   const email=h('input',{type:'email',required:true,autocomplete:'email'}),password=h('input',{type:'password',required:true,minLength:6,autocomplete:mode==='register'?'new-password':'current-password'});
+   const email=h('input',{name:'email',type:'email',required:true,autocomplete:mode==='signin'?'username':'email'}),passwordControl=passwordField('Password','password',mode==='register'?'new-password':'current-password'),password=passwordControl.input,confirmation=passwordField('Confirm Password','confirm-password','new-password');
+   const passwordError=h('span',{id:password.id+'-error',class:'forge-field-error','aria-live':'polite'}),confirmError=h('span',{id:confirmation.input.id+'-error',class:'forge-field-error','aria-live':'polite'});
+   password.setAttribute('aria-describedby',passwordError.id);confirmation.input.setAttribute('aria-describedby',confirmError.id);
+   function validatePasswords(force=false){
+    const missing=force&&!password.value,short=mode==='register'&&password.value.length>0&&password.value.length<6;
+    const mismatch=mode==='register'&&confirmation.input.value!==password.value;
+    passwordError.textContent=missing?'Enter your password.':short?'Use at least 6 characters.':'';password.setAttribute('aria-invalid',String(missing||short));
+    confirmError.textContent=mismatch&&(force||confirmation.input.value)?'Passwords do not match.':force&&!confirmation.input.value?'Confirm your password.':'';
+    confirmation.input.setCustomValidity(mismatch?'Passwords do not match.':'');confirmation.input.setAttribute('aria-invalid',String(Boolean(confirmError.textContent)));
+    return !missing&&!short&&!mismatch;
+   }
+   for(const input of [password,confirmation.input]){input.addEventListener('input',()=>validatePasswords());input.addEventListener('change',()=>validatePasswords());input.addEventListener('invalid',()=>validatePasswords(true));}
    const username=h('input',{required:true,pattern:'[A-Za-z0-9_]{3,24}',minLength:3,maxLength:24,autocomplete:'username'}),displayName=h('input',{maxLength:80});
    const form=h('form',{class:'forge-stack'});
    const setup=account.user&&!account.profile;
    if(setup){form.append(h('p',{},'Choose a unique username to finish your account. Your username is permanent.'));
     if(account.error){modal.status.textContent='Profile unavailable. '+account.error.message;modal.body.append(button('Retry profile',event=>busy(event.currentTarget,modal.status,async()=>{await refreshAccount();render();})));return;}}
    else form.append(field('Email',email));
-   if(!setup&&mode!=='reset')form.append(field('Password',password));
+   if(!setup&&mode!=='reset'){if(mode==='register')password.minLength=6;passwordControl.node.append(passwordError);form.append(passwordControl.node);if(mode==='register'){confirmation.node.append(confirmError);form.append(confirmation.node);}}
    if(setup||mode==='register')form.append(field('Username',username),field('Display name (optional)',displayName));
    const submit=h('button',{type:'submit'},setup?'Complete account setup':mode==='register'?'Create account':mode==='reset'?'Send recovery email':'Sign in');form.append(submit);
-   form.addEventListener('submit',event=>{event.preventDefault();void busy(submit,modal.status,async()=>{
+   form.addEventListener('submit',event=>{event.preventDefault();if(!setup&&mode==='register'&&!validatePasswords(true)){confirmation.input.focus();return;}void busy(submit,modal.status,async()=>{
     const api=account.api;
     if(setup){await api.call('completeAccountSetup',{username:username.value,displayName:displayName.value});await refreshAccount();}
     else if(mode==='register'){await registerAccount(email.value,password.value,{username:username.value,displayName:displayName.value});await refreshAccount();}
@@ -60,7 +78,11 @@ export function authDialog() {
     else {await api.sdk.signInWithEmailAndPassword(api.auth,email.value,password.value);await refreshAccount();}
     if(!account.profile)render();
    });});modal.body.append(form,h('p',{},'Automatic Cloud Sync can upload existing local screenplays to your account. You will see the upload notice and any required choice before uploads begin.'));
-   if(!setup)modal.body.append(button('Continue with Google',event=>busy(event.currentTarget,modal.status,async()=>{await googleSignIn();await refreshAccount();if(!account.profile)render();})),button(mode==='register'?'Sign in':'Create account',()=>render(mode==='register'?'signin':'register')),button('Forgot password?',()=>render('reset')));
+   if(!setup){
+    const google=button('Preparing Google sign-in…',event=>busy(event.currentTarget,modal.status,async()=>{await googleSignIn({signal:googleCancellation.signal});await refreshAccount();if(!account.profile)render();}));google.disabled=true;
+    void waitForAccount().then(()=>{if(google.isConnected&&!googleCancellation.signal.aborted){google.textContent='Continue with Google';google.disabled=false;}}).catch(error=>{modal.status.textContent='Could not prepare Google sign-in: '+error.message;});
+    modal.body.append(google,button(mode==='register'?'Sign in':'Create account',()=>render(mode==='register'?'signin':'register')),button('Forgot password?',()=>render('reset')));
+   }
   }
   render();
  });

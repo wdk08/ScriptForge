@@ -45,6 +45,11 @@ fn serve(
     auth_port: u16,
     result: &Arc<Mutex<Value>>,
 ) -> bool {
+    // BSD/macOS accept() may inherit O_NONBLOCK from our polling listener.
+    // Browsers can preconnect before sending HTTP: WouldBlock is not EOF.
+    if stream.set_nonblocking(false).is_err() {
+        return false;
+    }
     let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
     let mut data = Vec::new();
     let mut buffer = [0u8; 4096];
@@ -73,13 +78,9 @@ fn serve(
     let base = format!("/{secret}");
     if first == format!("GET {base}/ HTTP/1.1") {
         let html = format!(
-            r#"<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>ScriptForge sign in</title><style>body{{font:17px system-ui;max-width:500px;margin:12vh auto;padding:24px}}button{{padding:12px;background:#761B29;color:white;border:0;border-radius:6px}}</style><h1>Sign in to ScriptForge</h1><button id="google">Continue with Google</button><p id="state" role="status"></p><script type="module">
-import * as sdk from './sdk.mjs';
-const mode={mode_json};
-const config=mode==='emulator'?{{apiKey:'demo-forgestudios-key',projectId:'demo-forgestudios',authDomain:'localhost',appId:'1:000000000000:web:scriptforge'}}:{{apiKey:'AIzaSyCEyLsOB2CYoY8SXjneMpnLhyRoLiShwOQ',authDomain:'forge-62b54.firebaseapp.com',projectId:'forge-62b54',storageBucket:'forge-62b54.firebasestorage.app',appId:'1:716457635259:web:9b78221cc60a64d566689e'}};
-const auth=sdk.getAuth(sdk.initializeApp(config));if(mode==='emulator')sdk.connectAuthEmulator(auth,'http://127.0.0.1:{auth_port}',{{disableWarnings:true}});
-await sdk.setPersistence(auth,sdk.inMemoryPersistence);
-document.querySelector('#google').onclick=async()=>{{try{{const result=await sdk.signInWithPopup(auth,new sdk.GoogleAuthProvider());const credential=sdk.GoogleAuthProvider.credentialFromResult(result);if(!credential?.idToken)throw new Error('No Google identity credential was returned.');const response=await fetch('./credential',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{idToken:credential.idToken}})}});if(!response.ok)throw new Error('Desktop sign-in expired.');await sdk.signOut(auth);document.querySelector('#state').textContent='Signed in. Return to ScriptForge.';document.querySelector('#google').disabled=true;}}catch(error){{document.querySelector('#state').textContent=error.message;}}}};
+            r#"<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>ScriptForge sign in</title><style>body{{font:17px system-ui;max-width:500px;margin:12vh auto;padding:24px}}button{{padding:12px;background:#761B29;color:white;border:0;border-radius:6px}}button:disabled{{opacity:.6}}</style><h1>Sign in to ScriptForge</h1><button id="google" disabled>Continue with Google</button> <button id="cancel">Cancel</button><p id="state" role="status">Preparing secure Google sign-in…</p><script type="module">
+document.querySelector('#cancel').onclick=async()=>{{try{{await fetch('./cancel',{{method:'POST'}});}}finally{{document.querySelector('#state').textContent='Sign-in cancelled. Return to ScriptForge.';}}}};
+import('./bridge.mjs').then(module=>module.startGoogleBridge({{mode:{mode_json},authPort:{auth_port}}})).catch(error=>{{document.querySelector('#state').textContent='Could not load secure sign-in. Return to ScriptForge and try again. '+error.message;}});
 </script>"#,
             mode_json = serde_json::to_string(mode).unwrap()
         );
@@ -89,6 +90,20 @@ document.querySelector('#google').onclick=async()=>{{try{{const result=await sdk
             "text/html; charset=utf-8",
             html.as_bytes(),
         );
+    } else if first == format!("GET {base}/bridge.mjs HTTP/1.1") {
+        respond(
+            &mut stream,
+            "200 OK",
+            "text/javascript",
+            include_bytes!("../../js/google-auth-bridge.js"),
+        );
+    } else if first == format!("GET {base}/forge-config.js HTTP/1.1") {
+        respond(
+            &mut stream,
+            "200 OK",
+            "text/javascript",
+            include_bytes!("../../js/forge-config.js"),
+        );
     } else if first == format!("GET {base}/sdk.mjs HTTP/1.1") {
         respond(
             &mut stream,
@@ -96,6 +111,17 @@ document.querySelector('#google').onclick=async()=>{{try{{const result=await sdk
             "text/javascript",
             include_bytes!("../../vendor/firebase/sdk.mjs"),
         );
+    } else if first == format!("POST {base}/cancel HTTP/1.1") {
+        if header
+            .lines()
+            .any(|line| line.eq_ignore_ascii_case(&format!("Origin: http://127.0.0.1:{port}")))
+        {
+            if let Ok(mut slot) = result.lock() {
+                *slot = json!({"error":"Google sign-in cancelled."});
+            }
+            respond(&mut stream, "200 OK", "application/json", b"{}");
+            return true;
+        }
     } else if first == format!("POST {base}/credential HTTP/1.1") {
         if !header
             .lines()
@@ -216,7 +242,14 @@ pub fn run(action: &str, body: &Value, development: bool) -> Result<Value> {
             result,
             cancel,
         });
-        open(&url)?;
+        if let Err(error) = open(&url) {
+            if let Some(failed) = flow.take() {
+                failed
+                    .cancel
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            return Err(error);
+        }
         return Ok(json!({"state":secret}));
     }
     let current = flow.as_ref().ok_or_else(|| failure("Sign-in expired."))?;
@@ -286,5 +319,82 @@ mod tests {
         )
         .is_err());
         assert!(run("google-auth-start", &json!({"mode":"live"}), false).is_err());
+    }
+    #[test]
+    fn cancellation_requires_secret_and_same_origin() {
+        assert!(!exchange("/wrong/cancel", "same").0);
+        assert!(!exchange("/secret/cancel", "https://example.test").0);
+        let (accepted, value) = exchange("/secret/cancel", "same");
+        assert!(accepted);
+        assert_eq!(value["error"], "Google sign-in cancelled.");
+    }
+    #[test]
+    fn accepted_nonblocking_socket_waits_for_the_http_request() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (ready, accepted) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            // BSD/macOS may inherit the listener's nonblocking flag. Force it
+            // here so the regression is deterministic on every test platform.
+            stream.set_nonblocking(true).unwrap();
+            ready.send(()).unwrap();
+            serve(
+                stream,
+                port,
+                "secret",
+                "emulator",
+                9099,
+                &Arc::new(Mutex::new(json!({}))),
+            );
+        });
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        accepted.recv().unwrap();
+        std::thread::sleep(Duration::from_millis(80));
+        let _ = write!(
+            client,
+            "GET /secret/ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"
+        );
+        let mut response = String::new();
+        let _ = client.read_to_string(&mut response);
+        worker.join().unwrap();
+        assert!(
+            response.starts_with("HTTP/1.1 200 OK"),
+            "The callback closed a preconnected socket before its HTTP request arrived."
+        );
+    }
+    #[test]
+    #[ignore]
+    fn browser_bridge_fixture() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        println!("AUTH_TEST_URL=http://127.0.0.1:{port}/test-only-secret/");
+        if std::env::var_os("SCRIPTFORGE_AUTH_TEST_OPEN_BROWSER").is_some() {
+            open(&format!("http://127.0.0.1:{port}/test-only-secret/")).unwrap();
+            println!("AUTH_TEST_BROWSER_OPENED");
+        }
+        let slot = Arc::new(Mutex::new(json!({})));
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(120) {
+            if let Ok((stream, _)) = listener.accept() {
+                if serve(
+                    stream,
+                    port,
+                    "test-only-secret",
+                    &std::env::var("SCRIPTFORGE_AUTH_TEST_MODE").unwrap_or("emulator".into()),
+                    std::env::var("SCRIPTFORGE_AUTH_TEST_PORT")
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(19099),
+                    &slot,
+                ) {
+                    return;
+                }
+            } else {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        panic!("Browser bridge fixture timed out");
     }
 }

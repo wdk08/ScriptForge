@@ -38,6 +38,7 @@ test('local editing remains available without authentication, and UI registratio
  const random=crypto.randomUUID().slice(0,8),username='writer'+random;
  await page.getByLabel('Email',{exact:true}).fill(`writer-${random}@example.test`);
  await page.getByLabel('Password',{exact:true}).fill(password);
+ await page.getByLabel('Confirm Password',{exact:true}).fill(password);
  await page.getByLabel('Username',{exact:true}).fill(username);
  await page.getByRole('button',{name:'Create account',exact:true}).click();
  await page.getByRole('dialog',{name:'Automatic Cloud Sync',exact:true}).getByRole('button',{name:'Continue',exact:true}).click();
