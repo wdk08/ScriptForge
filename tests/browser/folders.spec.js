@@ -95,7 +95,7 @@ test('a legacy local helper reference migrates through read-only access', async 
     await page.keyboard.press('End');
     await page.keyboard.insertText(' A managed edit.');
     await page.locator('#save').click();
-    await expect(page.locator('#disk-save-state')).toHaveText('Saved');
+    await expect(page.locator('#save-state')).toHaveText('Saved');
     await page.reload();
     await expect(page.locator('#pages')).toContainText('A managed edit.');
     expect(actions.filter(action => action !== 'status')).toEqual(['permission', 'read']);

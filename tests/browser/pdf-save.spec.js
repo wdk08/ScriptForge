@@ -30,12 +30,12 @@ test('Save and Ctrl/Cmd+S commit the browser library without opening a picker or
   await page.locator('#pages[contenteditable=true]').waitFor();
   await page.keyboard.insertText('Saved immediately.');
   await page.locator('#save').click();
-  await expect(page.locator('#save-state')).toHaveText('Saved in this browser');
+  await expect(page.locator('#save-state')).toHaveText('Saved');
   await page.locator('.actionLine').first().click();
   await page.keyboard.press('End');
   await page.keyboard.insertText(' Via keyboard.');
   await page.keyboard.press('ControlOrMeta+s');
-  await expect(page.locator('#save-state')).toHaveText('Saved in this browser');
+  await expect(page.locator('#save-state')).toHaveText('Saved');
   await page.reload();
   await expect(page.locator('#pages')).toContainText('Via keyboard.');
   expect(downloads).toBe(0);

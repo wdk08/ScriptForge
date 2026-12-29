@@ -13,8 +13,31 @@ pub struct Pending {
     bytes: Option<Vec<u8>>,
     installed: bool,
 }
+fn trusted_artifact(url: &tauri::Url, version: &str) -> bool {
+    if version.split('.').count() != 3 || version.split('.').any(|n| n.parse::<u64>().is_err()) {
+        return false;
+    }
+    if url.scheme() != "https" || url.port().is_some() || !url.username().is_empty()
+        || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
+        return false;
+    }
+    let path = url.path();
+    if url.host_str() == Some("api.github.com") {
+        return path.strip_prefix("/repos/wdk08/ScriptForge/releases/assets/")
+            .is_some_and(|id| id.bytes().all(|b| b.is_ascii_digit()) && id.parse::<u64>().is_ok_and(|n| n > 0));
+    }
+    let prefix = format!("/wdk08/ScriptForge/releases/download/v{version}/ScriptForge_{version}_");
+    let Some(file) = path.strip_prefix(&prefix) else { return false };
+    url.host_str() == Some("github.com") && match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => matches!(file, "aarch64.app.tar.gz" | "arm64.app.tar.gz"),
+        ("macos", "x86_64") => matches!(file, "x64.app.tar.gz" | "x86_64.app.tar.gz"),
+        ("windows", "x86_64") => matches!(file, "x64-setup.exe" | "x86_64-setup.exe"),
+        _ => false,
+    }
+}
+
 fn configured(app: &AppHandle) -> bool {
-    app.config().identifier != "com.scriptforge.dev"
+    app.config().identifier == "com.scriptforge.desktop"
         && std::env::var_os("SCRIPTFORGE_DESKTOP_SMOKE_ROOT").is_none()
         && app.config().plugins.0.get("updater").and_then(|v| v.get("pubkey"))
             .and_then(Value::as_str).is_some_and(|key| !key.trim().is_empty())
@@ -33,19 +56,19 @@ pub async fn desktop_app_info(app: AppHandle, state: tauri::State<'_, Updates>) 
 #[tauri::command]
 pub async fn desktop_update_check(app: AppHandle, state: tauri::State<'_, Updates>, automatic: bool) -> Result<Value,String> {
     let mut pending=state.0.lock().await;
-    if automatic && pending.automatic_checked {return Ok(json!({"skipped":true}));}
-    if automatic {pending.automatic_checked=true;}
+    if automatic && pending.automatic_checked {return Ok(json!({"update":info(&pending)}));}
     if !configured(&app) {return Err("Updates are not configured in this build. Production signing setup is still required.".into());}
-    if pending.update.is_none() {
+    if !pending.installed && pending.bytes.is_none() {
         let update=app.updater_builder().timeout(std::time::Duration::from_secs(20)).build()
             .map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
         if let Some(update)=&update {
             // The official plugin verifies signatures; additionally forbid plaintext artifacts.
-            if update.download_url.scheme()!="https" || update.signature.trim().is_empty() {
+            if !trusted_artifact(&update.download_url, &update.version) || update.signature.trim().is_empty() {
                 return Err("The release has an insecure download URL or no update signature.".into());
             }
         }
-        pending.update=update;
+        pending.automatic_checked = true;
+        pending.update=update.map(|mut value| {value.timeout=Some(std::time::Duration::from_secs(300));value});
     }
     Ok(json!({"update":info(&pending)}))
 }
@@ -93,7 +116,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<()> {
         if let MenuItemKind::Submenu(sub)=item {
             if sub.text()?=="Help" {
                 for item in sub.items()? {sub.remove(&item)?;}
-                sub.append(&MenuItem::with_id(app,"sf-update","Check for Updates",app.config().identifier != "com.scriptforge.dev",None::<&str>)?)?;
+                sub.append(&MenuItem::with_id(app,"sf-update","Check for Updates",app.config().identifier == "com.scriptforge.desktop",None::<&str>)?)?;
                 sub.append(&MenuItem::with_id(app,"sf-about","About ScriptForge",true,None::<&str>)?)?;
             }
             #[cfg(target_os="macos")]
@@ -116,6 +139,14 @@ mod tests {
     use super::*;
     use base64::{engine::general_purpose::STANDARD, Engine};
     use std::{io::{Read,Write},net::TcpListener,thread};
+    #[test]
+    fn artifact_ownership() {
+        let accepted = |s: &str| trusted_artifact(&tauri::Url::parse(s).unwrap(), "2.0.1");
+        assert!(!accepted("https://github.com/wdk08/ScriptForge/releases/download/v2.0.1/ScriptForge_2.0.1_wrong-arch.app.tar.gz"));
+        assert!(accepted("https://api.github.com/repos/wdk08/ScriptForge/releases/assets/123"));
+        assert!(!accepted("https://api.github.com/repos/other/ScriptForge/releases/assets/123"));
+        assert!(!accepted("https://github.com/wdk08/ScriptForge/releases/download/v1.0.0/ScriptForge_x64-setup.exe"));
+    }
     // Public throwaway signature vector from tauri-plugin-updater 2.14.0 offline_tests.
     // No private key is used or embedded. Payload: `test`, signed version: 2.0.0.
     const KEY:&str="untrusted comment: minisign public key: A49EF4746FA6E6D7\nRWTX5qZvdPSepDGWg2bz8n6ArQnBMwgQK1geVosorcbLzcunD+KJ+cYe";

@@ -101,6 +101,14 @@ jobs:
           RELEASE_ID: ${{ steps.preflight.outputs.release_id }}
         with:
           script: |
+            const stable = await github.paginate(github.rest.repos.listReleases, context.repo);
+            const parts = v => { if (!/^v?\d+\.\d+\.\d+$/.test(v)) throw Error('Invalid stable version'); return v.replace(/^v/,'').split('.').map(BigInt); };
+            const candidate = parts('1.0.1');
+            for (const item of stable.filter(r => !r.draft && !r.prerelease)) {
+              const previous = parts(item.tag_name);
+              const i = candidate.findIndex((n,j)=>n!==previous[j]);
+              if (i >= 0 && candidate[i] < previous[i]) throw Error('Cannot roll back the stable channel.');
+            }
             const id=Number(process.env.RELEASE_ID);
             require('./scripts/release-attachments.cjs').assertDraft((await github.rest.repos.getRelease({...context.repo,release_id:id})).data,'1.0.1',process.env.APP_COMMIT);
             await github.rest.repos.updateRelease({...context.repo,release_id:id,tag_name:'v1.0.1',target_commitish:process.env.APP_COMMIT,draft:false,make_latest:'true'});

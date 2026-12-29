@@ -283,6 +283,12 @@ jobs:
             if('sha256:'+require('node:crypto').createHash('sha256').update(bytes).digest('hex')!==metadata.digest)throw new Error('Manifest download digest mismatch.');
             const manifestApi=await import(`${process.env.GITHUB_WORKSPACE}/scripts/validate-update-manifest.mjs`);
             manifestApi.validateManifest(JSON.parse(bytes.toString()),process.env.RELEASE_VERSION,assets);
+            fs.writeFileSync('verified-latest.json',bytes);
+      - name: Require a newer stable version and validated updater assets
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/stable-gate.mjs verified-latest.json
       - name: Publish only after explicit dispatch approval
         if: inputs.publish
         uses: actions/github-script@v7
@@ -294,6 +300,7 @@ jobs:
         run: |
           curl --fail --retry 4 --retry-delay 5 --location 'https://github.com/wdk08/ScriptForge/releases/latest/download/latest.json' --output public-latest.json
           node scripts/validate-update-manifest.mjs public-latest.json release-assets.json --public
+          node scripts/stable-gate.mjs public verified-latest.json
       - name: Report release state
         if: always()
         run: |

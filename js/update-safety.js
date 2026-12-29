@@ -14,5 +14,5 @@ export async function flushForUpdate({session,repository,backups}) {
   if (session.storageError || !session.recoveryCurrent) throw new Error('Recovery could not be saved. Keep ScriptForge open and resolve the storage warning.');
   if (session.fileError || (session.record.handle && session.dirty)) throw new Error('The linked Fountain file has unsaved changes or a save error. Save it or resolve the file warning before updating.');
   const stored=await repository.get(session.record.id);
-  if (canonicalJSON(stored?.recovery?.document) !== canonicalJSON(session.document)) throw new Error('Recovery verification failed. Your screenplay remains open.');
+  if (stored?.revision !== session.record.revision || !session.recoveryCurrent || canonicalJSON(stored?.recovery?.document) !== canonicalJSON(session.document)) throw new Error('Recovery verification failed. Your screenplay remains open.');
 }

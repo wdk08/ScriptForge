@@ -11,3 +11,5 @@
 .editor-title-row{display:flex;align-items:center;gap:6px;max-width:100%}.editor-title-row #document-title{min-width:0}.editor-title-row .forge-sync-icon{height:24px}
 
 .forge-password-field{display:grid;gap:6px}.forge-password-control{display:flex;gap:8px;align-items:center}.forge-password-control input{min-width:0;flex:1}.forge-password-control button{flex:none;color:#761B29}.forge-field-error{color:#b12c40;font-size:13px}.forge-field-error:empty{display:none}
+
+.forge-dialog fieldset{min-width:0;border:1px solid var(--forge-line,var(--sf-d7cec1,#d7cec1));border-radius:6px}.forge-dialog fieldset pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;font:13px/1.5 monospace}

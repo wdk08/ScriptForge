@@ -1,7 +1,11 @@
+import {registerOpenScreenplay} from './open-screenplay.js';
+import {nativeSnapshot,nativeReplacement} from './native-input.js';
+import {phoneEditor,setupMobileEditor} from './mobile-editor.js';
+import {setupSceneMenu} from './scene-menu.js';
 import {createWritingStore} from './writing-storage.js';
 import {forgeEnvironment} from './forge-config.js';
 import {account,initializeAccount} from './forge-account.js';
-import {prepareLibrary,unifiedRepository,localEditorRepository} from './forge-library.js';
+import {prepareLibrary,unifiedLibrary,unifiedRepository,localEditorRepository} from './forge-library.js';
 import {setupCloudEditor} from './forge-projects.js';
 import {publishingDialog} from './forge-publish.js';
 import {setupSelectionHighlight} from './selection-highlight.js';
@@ -49,6 +53,7 @@ if(cloudOwner)backups=new BackupService(new IndexedDBBackupStore(undefined,'scri
 const $ = id => document.getElementById(id);
 const toolbarMenus = setupToolbarMenus();
 const root = $('pages');
+setupSceneMenu({list:$('scene-list'),getDocument:()=>history?.current.document,apply,notify,select:selection=>{currentSelection=selection;restoreSelection(root,selection,{scroll:true});activeElement.update();updateTools();}});
 setupSelectionHighlight(root);
 setupWritingRules();
 const refreshProfanity = setupProfanityAnalyzer({
@@ -137,6 +142,7 @@ let features, editingLocked = false;
 let typingStyles=null, typingPoint=null;
 let history, currentSelection, pageLayout = [], dirty = false, composition = null;
 let outlineSignature = '', wordCounts = new Map();
+let pendingNative=null;
 let composingJustEnded = false, noticeTimer, renderTimer, preferredX = null;
 let session, allowLeave = false, ioBusy = false,lastFountainExport=null;
 const measure = createMeasurer($('measurement'));
@@ -158,6 +164,27 @@ function load(doc, record) {
     && elements.some(el => el.id === saved.anchor?.id);
   if (restoreSaved) currentSelection = saved;
   session.selection = currentSelection;
+  const owner=cloudOwner??account.user?.uid??null;let restoreCloudFocus=false;
+  registerOpenScreenplay({id:record.id,uid:owner,
+    flush:async()=>{await session.flush({disk:false});if(!cloudOwner&&owner===account.user?.uid&&account.autoSync)await unifiedLibrary.claim(session.record);},
+    lock:({review=false}={})=>{
+      const modal=document.querySelector('dialog[open]'),reviewing=review&&modal?.getAttribute('aria-label')==='Review overlapping changes';
+      if(composition||pendingNative||editingLocked||ioBusy||modal&&!reviewing)throw Object.assign(new Error('Finish the current edit before merging cloud changes.'),{code:'merge-retry'});
+      restoreCloudFocus=root.contains(document.activeElement);editingLocked=true;root.contentEditable='false';
+      return()=>{editingLocked=false;if((account.user?.uid??null)===owner)root.contentEditable='true';};
+    },
+    accept:async merged=>{
+      if((account.user?.uid??null)!==owner)throw new Error('The account changed.');
+      const saved=cloudOwner?merged:await unifiedLibrary.acceptMirror(session.record.id,merged,session.record.revision);
+      const doc=structuredClone(saved.recovery.document);if(!editableElements(doc).length)doc.elements.push(createElement('action',''));
+      const available=editableElements(doc),old=currentSelection;
+      const point=p=>{const el=available.find(el=>el.id===p.id)??available[0];return {id:el.id,offset:Math.min(p.offset,el.text.length)};};
+      const selection={anchor:point(old.anchor),focus:point(old.focus)};
+      history.apply(old,{type:'syncMerge',document:doc,selection});currentSelection=selection;
+      session.record=saved;session.document=doc;session.selection=selection;session.generation++;session.persistedGeneration=session.generation;session.storageError=null;
+      statisticsKind='sync';render(false);if(restoreCloudFocus)restoreSelection(root,selection,{scroll:true});sceneAutocomplete.update({edited:true});
+    }
+  });
   document.body.classList.remove('loading-editor');
   root.contentEditable = 'true';
   render(false);
@@ -306,21 +333,25 @@ function undo(redo = false) {
 }
 
 document.addEventListener('selectionchange', () => {
-  if (composition || !history) return;
+  if (composition || pendingNative || !history) return;
   const selection = readSelection(root);
   if (selection) { currentSelection = selection; updateTools(); sceneAutocomplete.update(); }
 });
 root.addEventListener('beforeinput', event => {
   if (event.isComposing || composition || event.inputType === 'insertCompositionText') return;
-  event.preventDefault();
-  if (composingJustEnded && event.inputType === 'insertFromComposition') return;
+  if (composingJustEnded && event.inputType === 'insertFromComposition') {event.preventDefault();return;}
   let selection = readSelection(root) ?? currentSelection;
   const target = event.getTargetRanges?.()[0];
-  if (event.inputType === 'insertReplacementText' && target) {
+  if (target) {
     const anchor = domPoint(target.startContainer, target.startOffset, root), focus = domPoint(target.endContainer, target.endOffset, root);
     if (anchor && focus) selection = { anchor, focus };
   }
-  if (['insertText', 'insertReplacementText'].includes(event.inputType)) apply({ type: 'insert', text: event.data ?? '' }, selection);
+  const text=typeof event.data==='string'?event.data:(event.dataTransfer?.getData('text/plain')||undefined);
+  if(!event.cancelable||(['insertText','insertReplacementText','insertFromDictation'].includes(event.inputType)&&typeof text!=='string')){
+    pendingNative={...nativeSnapshot(root,history.current.document,selection),inputType:event.inputType,data:text};return;
+  }
+  event.preventDefault();
+  if (['insertText', 'insertReplacementText','insertFromDictation'].includes(event.inputType)) apply({ type: 'insert', text }, selection);
   else if (event.inputType === 'insertParagraph') apply({ type: 'enter' }, selection);
   else if (event.inputType === 'insertLineBreak') apply({ type: 'lineBreak' }, selection);
   else if (event.inputType === 'deleteContentBackward') apply({ type: 'backspace' }, selection);
@@ -340,13 +371,32 @@ root.addEventListener('beforeinput', event => {
     apply({ type: 'insert', text: '' }, selection);
   }
 });
-root.addEventListener('compositionstart', () => { composition = { selection: readSelection(root) ?? currentSelection, fragment: root.querySelector('.active-writing-area') }; });
-root.addEventListener('compositionend', event => {
-  const original = composition; composition = null; composingJustEnded = true;
-  invalidateNativeEdit(root, original?.fragment);
-  if (original && event.data) apply({ type: 'insert', text: event.data }, original.selection);
+root.addEventListener('input',event=>{
+  if(composition||event.isComposing||!history)return;
+  if(composingJustEnded){invalidateNativeEdit(root);render(false);restoreSelection(root,currentSelection);return;}
+  const snapshot=pendingNative??nativeSnapshot(root,history.current.document,currentSelection);pendingNative=null;
+  if(snapshot.document!==history.current.document){invalidateNativeEdit(root);render();return;}
+  const replacement=nativeReplacement(snapshot);invalidateNativeEdit(root,snapshot.fragment);
+  if(snapshot.inputType==='insertParagraph'){apply({type:'enter'},snapshot.selection);return;}
+  if(snapshot.inputType==='insertLineBreak'){apply({type:'lineBreak'},snapshot.selection);return;}
+  if(snapshot.inputType?.startsWith('delete')&&snapshot.inputType!=='deleteByCut'){
+    const same=snapshot.selection.anchor.id===snapshot.selection.focus.id&&snapshot.selection.anchor.offset===snapshot.selection.focus.offset;
+    if(same&&snapshot.inputType==='deleteContentBackward'){apply({type:'backspace'},snapshot.selection);return;}
+    if(same&&snapshot.inputType==='deleteContentForward'){apply({type:'delete'},snapshot.selection);return;}
+    if(!same){apply({type:'insert',text:''},snapshot.selection);return;}
+  }
+  if(replacement)apply({type:'insert',text:replacement.text},replacement.selection);
+  else if(typeof snapshot.data==='string')apply({type:'insert',text:snapshot.data},snapshot.selection);
+  else if(snapshot.inputType==='insertParagraph')apply({type:'enter'},snapshot.selection);
+  else if(snapshot.inputType==='insertLineBreak')apply({type:'lineBreak'},snapshot.selection);
   else render();
-  setTimeout(() => { composingJustEnded = false; }, 0);
+});
+root.addEventListener('compositionstart',()=>{composition=nativeSnapshot(root,history.current.document,readSelection(root)??currentSelection);pendingNative=null;});
+root.addEventListener('compositionend',event=>{
+  const original=composition;composition=null;composingJustEnded=true;invalidateNativeEdit(root,original?.fragment);
+  if(original&&event.data){const replacement=nativeReplacement(original);apply({type:'insert',text:replacement?.text??event.data},replacement?.selection??original.selection);}
+  else render();
+  setTimeout(()=>{composingJustEnded=false;},0);
 });
 root.addEventListener('keydown', event => {
   if (event.isComposing || composition) return;
@@ -527,7 +577,7 @@ $('export-pdf').addEventListener('click', exportScreenplayPDF);
 $('export-pdf-copy').addEventListener('click', exportScreenplayPDF);
 $('export-copy').addEventListener('click', exportFountain);
 document.addEventListener('keydown', event => {
-  if (!event.defaultPrevented && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+  if (!event.defaultPrevented && !event.isComposing && !document.querySelector('dialog[open]') && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
     event.preventDefault(); saveToLibrary();
   }
 });
@@ -554,11 +604,13 @@ function updateFileState() {
   if (!session) return;
   if(session.generation>session.persistedGeneration)document.querySelector('.forge-sync-status')?.markPending?.();
   dirty = session.dirty;
-  $('disk-save-state').textContent = session.storageError ? 'Save failed' : dirty ? 'Saving…' : 'Saved';
-  $('save-state').textContent = session.storageError ? 'Local storage unavailable · export a copy'
-    : dirty ? 'Saving to your library…' : isDesktop() ? 'Saved in your local library' : 'Saved in this browser';
+  const status = $('save-state');
+  status.textContent = session.storageError ? 'Save failed' : session.recovered ? 'Recovery mode'
+    : session.recoveryCurrent ? 'Saved' : ioBusy || session.busy || session.writingRecovery ? 'Saving…' : 'Unsaved changes';
+  status.title = isDesktop() ? 'Local screenplay library' : 'This browser’s screenplay library';
   $('save').disabled = ioBusy;
-  const message = session.storageError ? 'Could not save: ' + session.storageError.message : session.record.migrationNotice;
+  const message = session.storageError ? 'Could not save: ' + session.storageError.message
+    : session.fileError ? 'Linked file write failed: ' + session.fileError.message : session.record.migrationNotice;
   $('document-banner').hidden = !message;
   $('banner-message').textContent = message || '';
   $('open-migrated-original').hidden = !session.record.legacySource;
@@ -568,8 +620,7 @@ async function saveToLibrary() {
   ioBusy = true;
   updateFileState();
   try { await session.flush();
-    if(cloudOwner){await account.sync?.flush();const latest=await repository.get(session.record.id);const state=await repository.getPreference('cloud-state:'+latest.id,{});notify(state.error?'Saved locally. Cloud sync failed: '+state.error.message:latest.cloud.pending?'Saved locally. Cloud synchronization is pending.':'Saved locally and synced.');}
-    else notify('Saved in your local library.');
+    if (cloudOwner) void account.sync?.flush().catch(error => notify('Cloud sync failed: ' + error.message));
   }
   catch (error) { notify('Could not save: ' + error.message); }
   finally { ioBusy = false; updateFileState(); }
@@ -661,7 +712,7 @@ async function initialize() {
   try {
     const zoom = await repository.getPreference('zoom', 'fit');
     $('zoom').value = ['fit', '.75', '0.75', '0.9', '1', '1.25'].includes(zoom) ? zoom : 'fit';
-    $('outline').hidden = !(await repository.getPreference('outline', window.innerWidth > 720));
+    $('outline').hidden = phoneEditor() || !(await repository.getPreference('outline', window.innerWidth > 720));
     $('outline-toggle').setAttribute('aria-pressed', String(!$('outline').hidden));
   } catch { /* File saving still works if recovery storage is unavailable. */ }
   try {
@@ -679,7 +730,7 @@ async function initialize() {
     catch (error) { load(doc, record); session.storageError = error; updateFileState(); return; }
     load(doc, record);
   } catch (error) {
-    $('save-state').textContent = 'Could not open screenplay'; notify(error.message); $('document-banner').hidden = false; $('banner-message').textContent = error.message;
+    $('save-state').textContent = 'Storage unavailable'; notify(error.message); $('document-banner').hidden = false; $('banner-message').textContent = error.message;
     // Version storage can be opened even when the working document cannot load.
     if (params.has('id')) {
       if (!record?.deletedAt) {
@@ -730,3 +781,5 @@ setupCloudEditor({getDocument:()=>history.current.document,getSession:()=>sessio
 const publishButton=document.createElement('button');publishButton.id='publish-screenplay';publishButton.textContent='Publish';
 const publishDivider=document.createElement('hr');document.querySelector('.export-options').append(publishDivider,publishButton);
 publishButton.addEventListener('click',()=>{document.querySelector('.export-menu').open=false;publishingDialog(()=>history.current.document).catch(error=>notify(error.message));});
+
+setupMobileEditor({root,getSelection:()=>currentSelection,restore:(selection,options)=>{if(history&&!composition&&!pendingNative)restoreSelection(root,selection,options);}});

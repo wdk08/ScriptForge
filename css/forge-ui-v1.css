@@ -1,0 +1,75 @@
+/* Forge UI 1.0.0 • host colors fall back to the editor's light/dark theme. */
+:root {
+  --forge-surface:var(--plot-surface,var(--sf-faf9f6,#faf9f6));
+  --forge-text:var(--plot-ink,var(--sf-302e2b,#302e2b));
+  --forge-line:var(--plot-line,var(--sf-d9d5cf,#d9d5cf));
+  --forge-accent:var(--plot-accent,var(--brand,var(--sf-763232,#763232)));
+  --forge-focus:var(--plot-accent-ink,var(--brand-ink,var(--sf-763232,#763232)));
+  --forge-danger:#ad342e;
+  --forge-unit:4px;
+  --forge-control:36px;
+  --forge-font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+:root[data-theme=dark] { --forge-danger:#ffa39b }
+body .app-header, body.plot-editor .app-header {
+  display:flex; align-items:center; flex:none; height:auto; min-height:88px;
+  gap:clamp(8px,1.2vw,18px); padding:10px clamp(12px,2vw,28px); font-family:var(--forge-font);
+}
+.app-header .brand-logo {display:block;width:44px;height:44px;object-fit:contain}
+.app-header .document-heading, .plot-editor .app-header .document-heading {
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:3px;flex:1;min-width:0;padding:0
+}
+.app-header .document-heading .brand-name {font-size:11px;line-height:14px;letter-spacing:1.4px;margin:0}
+.app-header .editor-title-row {display:flex;align-items:center;min-width:0;gap:6px}
+.app-header .editor-title-row #document-title {width:min(100%,430px);min-width:0;flex:0 1 auto;font-size:19px;line-height:26px;margin:0;text-overflow:ellipsis}
+.app-header .document-heading .save-state {position:static;font-size:12px;line-height:16px;margin:0;color:var(--forge-text);max-width:100%}
+.app-header .save-state[data-error],.forge-destructive,.forge-update [data-error] {color:var(--forge-danger)}
+.app-header .header-actions {display:flex;align-items:center;gap:8px;font-size:13px}
+.app-header .header-actions > button,.app-header .export-menu > summary,.forge-account > summary,.forge-update-prompt button,.forge-settings-nav button {
+  min-height:var(--forge-control);display:inline-flex;justify-content:center;align-items:center;gap:6px;white-space:nowrap;padding:6px 10px
+}
+.app-header .export-menu > summary::after {content:none}
+.app-header .export-menu > summary::-webkit-details-marker {display:none}
+.forge-account > summary:has(.forge-avatar) {padding:0}
+.forge-avatar {display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--forge-surface);border:1px solid var(--forge-line);font-weight:600;overflow:hidden}
+.forge-avatar img {width:100%;height:100%;object-fit:cover}
+.forge-identity {display:flex;gap:5px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
+.forge-badge {display:inline-flex}
+.forge-account .forge-account-options {width:min(280px,calc(100vw - 24px));max-height:calc(100dvh - 108px);overflow:auto;overflow-wrap:anywhere;z-index:110}
+.forge-account-options button,.card-menu-options button,.export-options button {min-height:var(--forge-control)}
+.forge-sync-icon[data-state=Incompatible],.forge-sync-icon[data-state="Sync failed"] {color:var(--forge-danger)}
+body .editor-title-row .forge-sync-icon {height:30px;width:30px}
+.forge-settings-nav {display:flex;gap:4px;flex-wrap:wrap;margin:12px 0}
+.forge-settings-nav button {font-size:13px;border:1px solid var(--forge-line);border-radius:6px}
+.forge-scope,.forge-about p {font:13px/1.5 var(--forge-font)}
+.forge-update-prompt:not([hidden]) {position:fixed;right:16px;bottom:36px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;max-width:calc(100vw - 32px);z-index:150;box-shadow:0 6px 28px #0002}
+.forge-update-prompt,.forge-update,.forge-dialog {border-radius:12px;color:var(--forge-text);background:var(--forge-surface);border:1px solid var(--forge-line);font:14px/1.5 var(--forge-font)}
+dialog.forge-update {padding:24px;width:min(520px,calc(100vw - 32px));max-height:85dvh;overflow:auto}
+dialog.forge-update h1 {font-size:22px}
+dialog.forge-update h2 {font-size:16px}
+dialog.forge-update pre {font:14px/1.5 var(--forge-font);white-space:pre-wrap;overflow-wrap:anywhere;max-height:30dvh;overflow:auto}
+.forge-update .dialog-actions {display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.forge-update button,.forge-dialog button {min-height:var(--forge-control);padding:8px 12px;border-radius:6px}
+dialog.forge-update progress,.forge-update-prompt progress {accent-color:var(--forge-accent)}
+.forge-update [hidden],.forge-update-prompt [hidden],.forge-update-prompt[hidden] {display:none!important}
+:is(.app-header,.library-header,dialog,.card-menu,.forge-update-prompt) :focus-visible {outline:2px solid var(--forge-focus);outline-offset:2px}
+@media(max-width:680px) {
+  body .app-header,body.plot-editor .app-header {flex-wrap:wrap;gap:6px 10px}
+  .app-header .document-heading {flex-basis:calc(100% - 115px)}
+  .app-header .header-actions {width:100%;justify-content:flex-end;gap:4px;flex-wrap:wrap}
+  .app-header .header-actions > button,.app-header .export-menu > summary,.forge-account > summary {padding-inline:6px}
+  .app-header .export-menu {position:static}
+  .app-header .header-actions {position:relative}
+  .app-header .export-options {right:0;max-width:calc(100vw - 24px)}
+}
+@media(pointer:coarse) {
+  :root {--forge-control:44px}
+  body .editor-title-row .forge-sync-icon {width:44px;height:44px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .forge-sync-icon svg,.forge-update *,.app-header * {transition:none!important;animation:none!important}
+}
+
+@supports (field-sizing:content) {
+  .app-header .editor-title-row #document-title {field-sizing:content;width:auto;min-width:3ch;max-width:100%}
+}

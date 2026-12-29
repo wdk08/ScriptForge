@@ -3,6 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { createLocalFiles } from './local-files.mjs';
 const base = resolve(new URL('..', import.meta.url).pathname);
+const version = JSON.parse(await readFile(resolve(base,'package.json'),'utf8')).version;
 const port = Number(process.env.PORT ?? 4173);
 const localFiles = createLocalFiles({ configPath: resolve(base, '.scriptforge-local.json') });
 const mime = { '.svg':'image/svg+xml', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json', '.wav': 'audio/wav', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.fountain': 'text/plain; charset=utf-8', '.png': 'image/png' };
@@ -34,6 +35,9 @@ createServer(async (req, res) => {
     }
     if (!(await stat(path)).isFile()) throw new Error('Not a file');
     res.writeHead(200, { 'Content-Type': mime[extname(path)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
-    res.end(await readFile(path));
+    if (pathname === '/' || pathname === '/index.html' || pathname === '/editor.html') {
+      const html = await readFile(path,'utf8');
+      res.end(html.replace('<head>', '<head><meta name="forge-version" content="'+version+'">'));
+    } else res.end(await readFile(path));
   } catch { res.writeHead(404); res.end('Not found'); }
 }).listen(port, '127.0.0.1', () => console.log(`ScriptForge editor: http://localhost:${port}`));

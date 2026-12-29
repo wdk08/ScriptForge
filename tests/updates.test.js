@@ -11,14 +11,14 @@ test('busy checks coalesce and progress uses actual totals only',async()=>{
  let resolve;const{controller:c,calls}=setup();await c.initialize();c.invoke=async command=>{calls.push([command]);return new Promise(r=>resolve=r);};const pending=c.check();await c.check();assert.equal(calls.filter(([cmd])=>cmd==='desktop_update_check').length,1);resolve({update});await pending;c.phase='downloading';c.progress({downloaded:12,total:null});assert.equal(c.total,null);c.progress({downloaded:12,total:24});assert.equal(c.total,24);assert.equal(c.downloaded,12);
 });
 test('Mac download verifies before save/install; restart repeats the save barrier',async()=>{
- const order=[];const{controller:c,calls}=setup({prepare:async()=>{order.push('save');return()=>order.push('unlock');}});await c.initialize();await c.check();await c.download();assert.equal(c.phase,'installed');assert.deepEqual(calls.slice(-2).map(([cmd])=>cmd),['desktop_update_download','desktop_update_install']);assert.deepEqual(order,['save','unlock']);await c.restart();assert.equal(c.phase,'restarting');assert.deepEqual(order,['save','unlock','save']);
+ const order=[];const{controller:c,calls}=setup({prepare:async()=>{order.push('save');return()=>order.push('unlock');}});await c.initialize();await c.check();await c.download();assert.equal(c.phase,'downloaded');assert.deepEqual(order,[]);await c.install();assert.equal(c.phase,'installed');assert.deepEqual(calls.slice(-2).map(([cmd])=>cmd),['desktop_update_download','desktop_update_install']);assert.deepEqual(order,['save','unlock']);await c.restart();assert.equal(c.phase,'restarting');assert.deepEqual(order,['save','unlock','save']);
 });
 test('Windows pauses after verified download and saves before launching the installer',async()=>{
  let saved=false;const{controller:c,calls}=setup({platform:'windows',prepare:async()=>{saved=true;return()=>{};}});await c.initialize();await c.check();await c.download();assert.equal(c.phase,'downloaded');assert.equal(saved,false);assert.equal(calls.some(([cmd])=>cmd==='desktop_update_install'),false);await c.install();assert.equal(saved,true);
 });
 test('signature/download, installation, restart and save failures never claim success',async()=>{
- for(const failure of ['desktop_update_download','desktop_update_install','desktop_update_restart']){let unlocked=0;const{controller:c}=setup({failure,prepare:async()=>()=>unlocked++});await c.initialize();await c.check();await c.download();if(failure==='desktop_update_download'){assert.equal(c.phase,'available');assert.equal(unlocked,0);}else if(failure==='desktop_update_install'){assert.equal(c.phase,'downloaded');assert.equal(unlocked,1);}else{await c.restart();assert.equal(c.phase,'installed');assert.equal(unlocked,2);}assert.ok(c.error);}
- const{controller:c,calls}=setup({prepare:async()=>{throw new Error('Storage error');}});await c.initialize();await c.check();await c.download();assert.equal(c.phase,'downloaded');assert.equal(calls.some(([cmd])=>cmd==='desktop_update_install'),false);
+ for(const failure of ['desktop_update_download','desktop_update_install','desktop_update_restart']){let unlocked=0;const{controller:c}=setup({failure,prepare:async()=>()=>unlocked++});await c.initialize();await c.check();await c.download();await c.install();if(failure==='desktop_update_download'){assert.equal(c.phase,'available');assert.equal(unlocked,0);}else if(failure==='desktop_update_install'){assert.equal(c.phase,'downloaded');assert.equal(unlocked,1);}else{await c.restart();assert.equal(c.phase,'installed');assert.equal(unlocked,2);}assert.ok(c.error);}
+ const{controller:c,calls}=setup({prepare:async()=>{throw new Error('Storage error');}});await c.initialize();await c.check();await c.download();await c.install();assert.equal(c.phase,'downloaded');assert.equal(calls.some(([cmd])=>cmd==='desktop_update_install'),false);
 });
 test('save barrier verifies exact recovery, and blocks swallowed disk failures and stale snapshots',async()=>{
  const document={id:'test',elements:[],settings:{margin:5}},session={document,record:{id:'test',handle:{}},recoveryCurrent:true,dirty:false,flush:async()=>{}},repository={get:async()=>({recovery:{document}})},backups={queue:Promise.resolve()};const deps={session,repository,backups};await flushForUpdate(deps);
@@ -41,7 +41,7 @@ test('preference failure blocks update flushing until the same preference saves 
 });
 
 test('native string failures retain actionable details',async()=>{
- const{controller:c}=setup();await c.initialize();c.invoke=async()=>{throw 'Invalid update signature';};await c.check();assert.match(c.error,/Invalid update signature/);
+ const{controller:c}=setup();await c.initialize();c.invoke=async()=>{throw 'Invalid update signature';};await c.check();assert.match(c.detail,/Invalid update signature/);assert.match(c.error,/Verification failed/);
 });
 
 test('preference flush includes subsequent writes in a serialized settings queue',async()=>{

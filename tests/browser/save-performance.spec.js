@@ -12,14 +12,14 @@ test('library reports Saved only after an asynchronous write commits', async ({ 
   await page.locator('[data-type=action]').last().click();
   await page.keyboard.insertText('A deliberately delayed library write.');
   await page.locator('#save').click();
-  await expect(page.locator('#disk-save-state')).toHaveText('Saving…');
+  await expect(page.locator('#save-state')).toHaveText('Saving…');
   expect(await page.evaluate(async () => {
     const { repository } = await import('/js/storage.js');
     return (await repository.get(window.scriptForge.getDocument().id)).recovery.document.elements.some(element =>
       element.text.includes('deliberately delayed'));
   })).toBe(false);
   await page.evaluate(() => window.releaseWrite());
-  await expect(page.locator('#disk-save-state')).toHaveText('Saved');
+  await expect(page.locator('#save-state')).toHaveText('Saved');
   await page.reload();
   await expect(page.locator('#pages')).toContainText('A deliberately delayed library write.');
 });

@@ -19,7 +19,12 @@ export function serializeUnits(units) {
   const unit=units[i];let desired=keys.filter(key=>unit[key]);
   // Fountain emphasis cannot open/close on whitespace. Keep boundary whitespace outside.
   if(unit.text.includes('\n'))desired=[];
-  else if(!unit.text.trim())desired=desired.filter(key=>previousWord?.[key]&&following[i]?.[key]);
+  else if(!unit.text.trim()){
+   desired=keys.filter(key=>following[i]?.[key]);
+   // A style may not reopen immediately before whitespace. Retain only a
+   // common outer prefix; close the rest before the space and reopen after.
+   let outer=0;while(outer<stack.length&&stack[outer]===desired[outer])outer++;desired=desired.slice(0,outer);
+  }
   let common=0;while(common<stack.length&&stack[common]===desired[common])common++;
   for(let j=stack.length-1;j>=common;j--)source+=marker[stack[j]];
   for(let j=common;j<desired.length;j++)source+=marker[desired[j]];

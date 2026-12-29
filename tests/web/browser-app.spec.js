@@ -11,7 +11,7 @@ test('production subpath supports editing, persistence, statistics, exports and 
  await page.evaluate(()=>window.scriptForgeBeforeClose());const original=await page.evaluate(()=>window.scriptForge.getDocument());
  await page.reload();await page.locator('#pages[contenteditable=true]').waitFor();await expect(page.locator('#pages')).toHaveAttribute('contenteditable','true');
  expect((await page.evaluate(()=>window.scriptForge.getDocument())).elements).toEqual(original.elements);
- await expect(page.locator('#disk-save-state')).toContainText(/Saved/);
+ await expect(page.locator('#save-state')).toContainText(/Saved/);
  await page.locator('.tools-menu summary').click();await page.locator('#writing-statistics').click();await expect(page.locator('.writing-statistics')).toContainText('Current session');await expect(page.locator('.writing-statistics')).toContainText('Words typed');await page.screenshot({path:'/tmp/scriptforge-110-writing-statistics.png'});await page.locator('.writing-statistics button',{hasText:'Close'}).click();
  for(const id of ['export-fountain','export-pdf']){await page.locator('.export-menu:not(.browser-download) summary').click();const pending=page.waitForEvent('download');await page.locator(`#${id}`).click();const download=await pending;expect(download.suggestedFilename()).toMatch(id==='export-pdf'?/\.pdf$/:/\.fountain$/);}
  await page.locator('.browser-download summary').click();await expect(page.locator('.browser-download a')).toHaveCount(3);

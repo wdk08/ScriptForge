@@ -93,8 +93,7 @@ function renderPage(page, index, byId, doc) {
 const rendered = new WeakMap();
 /** Composition is the one path where the browser may edit text DOM itself. */
 export function invalidateNativeEdit(root, fragment) {
-  if (!fragment) return;
-  for (const record of rendered.get(root) ?? []) if (record.node.contains(fragment)) record.signature = null;
+  for (const record of rendered.get(root) ?? []) if (!fragment || record.node.contains(fragment)) record.signature = null;
 }
 /** Retain unchanged page DOM, so typing does not invalidate an entire screenplay. */
 export function renderPages(root, pages, doc, { reusePageObjects = false } = {}) {

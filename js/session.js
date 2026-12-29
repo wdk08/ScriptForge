@@ -201,11 +201,13 @@ export class DocumentSession {
     const record = { ...this.record, title: snapshot.document.title, modifiedAt: recovery.at, recovery,
       recoveryHistory: prior && documentFingerprint(prior.document) !== fingerprint
         ? [prior, ...(this.record.recoveryHistory ?? [])].slice(0, 3) : this.record.recoveryHistory ?? [] };
+    this.writingRecovery = true;
+    this.emit();
     try {
       this.record = await this.repository.put(record, this.record.revision);
       this.persistedGeneration = generation; this.storageError = null;
     } catch (error) { this.storageError = error; this.autoFile = false; throw error; }
-    finally { this.emit(); }
+    finally { this.writingRecovery = false; this.emit(); }
   }
   flush({ disk = true } = {}) {
     clearTimeout(this.timer); clearTimeout(this.maxTimer); this.maxTimer = null;

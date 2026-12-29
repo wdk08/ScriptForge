@@ -1,4 +1,4 @@
-# ScriptForge authentication — local 2.0.2 candidate
+# ScriptForge authentication
 
 Version metadata remains 2.0.1. This work does not deploy or change production
 Firebase, OAuth settings, credentials, app identifiers, storage or release setup.

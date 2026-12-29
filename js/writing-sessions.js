@@ -51,6 +51,12 @@ export class WritingTracker{
  observe(metrics,kind='edit',{text='',prefix=''}={}){
   if(!this.segment||metrics.id!==this.segment.documentId)return;
   if(JSON.stringify(metrics)===JSON.stringify(this.segment.latest))return;
+  if(kind==='sync'){
+   this.tick();this.settle();const previous=this.segment.latest,baseline=this.segment.baseline;
+   baseline.words+=metrics.words-previous.words;baseline.pages+=metrics.pages-previous.pages;
+   const scenes=new Set(baseline.scenes);for(const id of previous.scenes)if(!metrics.scenes.includes(id))scenes.delete(id);for(const id of metrics.scenes)if(!previous.scenes.includes(id))scenes.add(id);baseline.scenes=[...scenes];
+   this.segment.latest=metrics;this.segment.title=metrics.title;return;
+  }
   if(kind==='layout'&&JSON.stringify(metrics.bag)===JSON.stringify(this.segment.latest.bag)&&JSON.stringify(metrics.scenes)===JSON.stringify(this.segment.latest.scenes)){this.segment.latest=metrics;this.segment.title=metrics.title;return;}
   this.interact(true);const previous=this.segment.latest;this.segment.latest=metrics;this.segment.title=metrics.title;
   if(kind==='undo'||kind==='redo'){this.settle();this.cut=null;this.session.cutCarry=null;return;}

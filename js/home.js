@@ -31,7 +31,7 @@ function render() {
     }
     const body = document.createElement('div'); body.className = 'card-body';
     const label = document.createElement('span'); label.className = `file-badge ${record.recovery?.dirty ? 'has-recovery' : ''}`;
-    label.textContent = record.migrationNotice || record.recovery?.dirty && !record.managed ? 'RECOVERY AVAILABLE' : 'SAVED LOCALLY';
+    label.textContent = record.migrationNotice || record.recovery?.dirty && !record.managed ? 'RECOVERY AVAILABLE' : 'SCREENPLAY';
     const title = document.createElement('button'); title.className = 'card-title'; title.textContent = record.title;
     const time = document.createElement('time');
     const modified = new Date(record.modifiedAt);

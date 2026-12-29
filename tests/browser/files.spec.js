@@ -52,7 +52,7 @@ test('copy import retains original source while portable export preserves screen
   }, { output, original });
   expect(comparison.exported).toEqual(comparison.imported); expect(comparison.cached).toBe(original);
   expect(output).toContain('@NOAH (on radio)'); expect(output).not.toContain('ScriptForge continuations');
-  await expect(page.locator('#save-state')).toContainText('Saved in this browser');
+  await expect(page.locator('#save-state')).toContainText('Saved');
 });
 test('reload restores model IDs, text and selection without changing a file', async ({ page }) => {
   await fallback(page); await importCopy(page); await editAction(page, 'Recovered <b>plain text</b>.'); await recoverySaved(page);
@@ -60,13 +60,13 @@ test('reload restores model IDs, text and selection without changing a file', as
   page.on('dialog', dialog => dialog.accept()); await page.reload(); await recovered(page);
   expect(await page.evaluate(() => window.scriptForge.getDocument())).toEqual(before.doc);
   expect(await page.evaluate(() => window.scriptForge.getSelection())).toEqual(before.selection);
-  await expect(page.locator('#save-state')).toContainText('Saved in this browser');
+  await expect(page.locator('#save-state')).toContainText('Saved');
   expect(await page.locator('#pages b').count()).toBe(0);
 });
 test('Export downloads a copy without claiming the draft was saved to disk', async ({ page }) => {
   await fallback(page); await importCopy(page); await editAction(page, 'A downloaded revision.');
   const download = page.waitForEvent('download'); await page.locator('#export').click(); await page.locator('#export-fountain').click(); await download;
-  await expect(page.locator('#save-state')).toContainText('Saved in this browser');
+  await expect(page.locator('#save-state')).toContainText('Saved');
   await expect(page.locator('#save')).toBeVisible(); await expect(page.locator('#save-as')).toHaveCount(0);
   await page.locator('#home').click(); await page.locator('.card-title').click(); await recovered(page);
   await expect(page.locator('#pages')).toContainText('A downloaded revision.');

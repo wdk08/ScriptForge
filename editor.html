@@ -2,14 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><script src="./js/theme.js"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f7f6f3">
   <title>ScriptForge · Screenplay editor</title>
   <link rel="stylesheet" href="./css/editor.css"><link rel="stylesheet" href="./css/character-rename.css"><link rel="stylesheet" href="./css/scene-autocomplete.css">
   <link rel="stylesheet" href="./css/files.css"><link rel="stylesheet" href="./css/title-page.css">
   <link rel="stylesheet" href="./css/layout.css"><link rel="stylesheet" href="./css/table-read.css"><link rel="stylesheet" href="./css/voice-library.css">
   <script src="./js/launch.js" defer></script><script type="module" src="./js/startup.js" data-entry="editor"></script>
-<link rel="stylesheet" href="./css/editor-features.css"><link rel="stylesheet" href="./css/theme.css"><link rel="stylesheet" href="./css/screenplay-format.css"><link rel="stylesheet" href="./css/writing-statistics.css"><link rel="stylesheet" href="./css/writing-tools.css"><link rel="stylesheet" href="./css/forge.css"></head>
+<link rel="stylesheet" href="./css/editor-features.css"><link rel="stylesheet" href="./css/theme.css"><link rel="stylesheet" href="./css/screenplay-format.css"><link rel="stylesheet" href="./css/writing-statistics.css"><link rel="stylesheet" href="./css/writing-tools.css"><link rel="stylesheet" href="./css/forge.css"><link rel="stylesheet" href="./css/forge-ui-v1.css">
+</head>
 <body class="editor-app loading-editor">
   <header class="app-header">
     <a id="home" href="./index.html" class="home-button" title="Screenplay library" aria-label="Home">←</a>
@@ -17,11 +18,11 @@
     <div class="document-heading">
       <div class="brand-name">SCRIPTFORGE</div>
       <label class="sr-only" for="document-title">Screenplay title</label>
-      <input id="document-title" value="The Last Signal" maxlength="200" aria-label="Screenplay title">
-      <span id="disk-save-state" class="disk-save-state" role="status">Unsaved changes</span><span id="save-state" class="save-state" role="status">Opening screenplay…</span>
+      <div class="editor-title-row"><input id="document-title" value="The Last Signal" maxlength="200" aria-label="Screenplay title"></div>
+      <span id="save-state" title="Local library on this device" class="save-state" role="status">Opening…</span>
     </div>
     <div class="header-actions">
-      <button id="save" class="quiet-button">Save</button><details class="export-menu"><summary id="export" class="primary-button">Export <span aria-hidden="true">↗</span></summary><div class="export-options"><button id="export-fountain">Export as Fountain</button><button id="export-pdf">Export as PDF</button></div></details>
+      <button id="save" class="quiet-button">Save</button><details class="export-menu"><summary id="export" class="primary-button">Export<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="export-options"><button id="export-fountain">Export as Fountain</button><button id="export-pdf">Export as PDF</button></div></details><button id="screenplay-settings" class="quiet-button">Settings</button>
     </div>
   </header>
   <nav class="editing-bar" aria-label="Editing tools">
@@ -39,7 +40,7 @@
     <span class="bar-spacer"></span>
     <span class="autosave-control">Library autosave on</span>
     <span class="paper-spec">US Letter · Courier 12 pt</span>
-    <button id="screenplay-settings" class="quiet-button">Settings</button><button id="help" class="help-button">Keyboard guide <span aria-hidden="true">?</span></button>
+    <button id="help" class="help-button">Keyboard guide <span aria-hidden="true">?</span></button>
   </nav>
   <section id="document-banner" class="document-banner" hidden aria-live="polite"><span id="banner-message"></span><button id="open-migrated-original" hidden>Open original as a copy</button></section>
   <nav id="format-toolbar" class="format-toolbar" aria-label="Screenplay element format">

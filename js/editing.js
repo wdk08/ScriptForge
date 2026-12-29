@@ -1,3 +1,4 @@
+import {editScene} from './scenes.js';
 import { convertFormatting, trackFormattingEdits, uppercaseForFormat } from './formatting-provenance.js';
 import { toggleInline, insertInline, inlineUnits, inlinePlain, serializeUnits, inlineGraphemes } from './inline-layout.js';
 import { cueIdentity, extendedCue, trainedCue } from './character-cues.js';
@@ -240,6 +241,8 @@ function recognizeTypedTransition(doc, selection, complete = false) {
 
 /** All changes are pure model transactions; the browser only supplies intent and offsets. */
 export function editDocument(document, selection, command) {
+  if(command.type==='scene')return editScene(document,selection,command);
+  if(command.type==='syncMerge')return {document:validateDocument(structuredClone(command.document)),selection:structuredClone(command.selection??selection)};
   if (command.type === 'toggleContinuation') {
     const doc = toggleContinuation(document, command.id), next = structuredClone(selection);
     const cue = doc.elements.find(el => el.id === command.id);

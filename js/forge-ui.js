@@ -1,3 +1,6 @@
+const version = globalThis.scriptForgePackageVersion ?? globalThis.document?.querySelector('meta[name="forge-version"]')?.content ?? 'development';
+import { setupShell, identity, confirmSignOut } from './forge-ui-v1/shell.js';
+import { signOutAccount } from './forge-ui-v1/safety.js';
 import {account,initializeAccount,observeAccount,refreshAccount,registerAccount,googleSignIn,waitForAccount,setAutomaticSync,refreshAutomaticSync,acknowledgeSyncNotice} from './forge-account.js';
 import {forgeEnvironment,forgeOrigin,profileURL} from './forge-config.js';
 import {isDesktop,invokeDesktop} from './desktop.js';
@@ -26,7 +29,7 @@ export async function busy(control,status,task) {
  finally{control.disabled=false;}
 }
 export function external(url) {
- if(isDesktop())return invokeDesktop('desktop_forge',{action:'open-external',body:{url}}).catch(error=>alert(error.message));
+ if(isDesktop())return invokeDesktop('desktop_forge',{action:'open-external',body:{url}}).catch(error=>{dialog('Could not open link').status.textContent=error.message;});
  window.open(url,'_blank','noopener,noreferrer');
 }
 export async function requireAccount() {
@@ -87,8 +90,9 @@ export function authDialog() {
   render();
  });
 }
-function settings() {
+export function settings() {
  const modal=dialog('Account settings'),user=account.user,epoch=account.epoch;
+ modal.body.append(button('Manage account in ForgeStudios',()=>external(forgeOrigin+'/#/profile?tab=settings')));
  const name=h('input',{value:account.profile?.displayName??'',maxLength:80});
  const cloud=h('input',{type:'checkbox',disabled:true});
  modal.body.append(field('Automatic Cloud Sync',cloud),h('p',{},'When enabled, existing local screenplays and new edits upload automatically to your account. Turning this off keeps local and cloud copies.'));
@@ -103,7 +107,9 @@ export function setupAccountMenu() {
  const target=document.querySelector('.header-actions')??document.querySelector('.library-header')??document.querySelector('header');
  if(!target)return;
  const menu=h('details',{class:'forge-account'}),summary=h('summary',{},'Sign in'),content=h('div',{class:'forge-account-options'});
+ if (target.querySelector('.forge-account')) return;
  menu.append(summary,content);target.append(menu);
+ setupShell({name:'ScriptForge',version,accountSettings:()=>account.profile ? settings() : authDialog()});
  const render=()=>{
   for(const modal of document.querySelectorAll('.forge-dialog[data-account-owner]'))if(modal.dataset.accountOwner&&modal.dataset.accountOwner!==account.user?.uid&&modal.getAttribute('aria-label')!=='ForgeStudios account'){modal.close();modal.remove();}
   const onboarding=document.querySelector('.forge-sync-onboarding');
@@ -122,23 +128,24 @@ export function setupAccountMenu() {
     notice.element.addEventListener('close',()=>{void acknowledgeSyncNotice(uid,epoch).catch(error=>{account.error=error;});},{once:true});
    }
   }
-  summary.textContent=account.user?(account.profile?.displayName??'Account'):'Sign in';content.replaceChildren();
+  identity(summary,content,account);
   if(!account.user)content.append(button('Sign in / Create account',()=>authDialog().catch(()=>{})));
   else {
    const profile=account.profile;
    if(account.error)content.append(h('span',{role:'status'},'Cloud synchronization paused: '+account.error.message));
-   if(profile){content.append(h('strong',{},profile.displayName),h('span',{},'@'+profile.username));if(profile.official===true)content.append(h('span',{'aria-label':'Official account'},'✓ Official'));
-    content.append(button('Account settings',settings),button('My ForgeStudios profile',()=>external(profileURL(account.user.uid))),button('My published works',()=>external(profileURL(account.user.uid))));
-    const epoch=account.epoch;if(profile.pictureFileId)void account.api.managed(profile.pictureFileId).then(blob=>{
-     if(epoch!==account.epoch)return;const url=URL.createObjectURL(blob),image=h('img',{src:url,alt:'Profile picture',width:36,height:36});content.prepend(image);image.onload=()=>URL.revokeObjectURL(url);
-    }).catch(()=>{});
+   if(profile){
+    content.append(button('Profile',()=>external(profileURL(account.user.uid))),
+      button('Published works',()=>external(forgeOrigin+'/#/profile?tab=works')),
+      button('Account settings',settings));
+    content.append(button('Cloud synchronization', settings));
    }else content.append(button('Complete account setup',()=>authDialog().catch(()=>{})));
    content.append(button('Sign out',async()=>{
-    if(!confirm('Sign out? Pending cloud changes stay saved on this device for this account and resume after signing back in.'))return;
-    try{account.sync?.stop();await account.api.sdk.signOut(account.api.auth);}catch(error){alert(error.message);}
+    const uid = account.user.uid;
+    if (!await confirmSignOut(dialog) || uid !== account.user?.uid) return;
+    try{await signOutAccount(account);}catch(error){dialog('Sign out failed').status.textContent=error.message;}
    }));
   }
-  content.append(button('ForgeStudios',()=>external(forgeOrigin)));
+  content.append(button('Open ForgeStudios',()=>external(forgeOrigin)));
  };
  render();observeAccount(render);
  if(forgeEnvironment().live){const warning=h('div',{class:'forge-live-warning',role:'alert'},'LIVE DEVELOPMENT — connected to production Firebase');document.body.prepend(warning);}

@@ -59,7 +59,7 @@ async function initialize() {
    requireUser(uid);
    const ref=sdk.doc(db,'projects',id),project=await tx.get(ref);
    const actual=project.exists()?project.data().revision:0;
-   if(actual!==expectedRevision)throw Object.assign(new Error('The cloud screenplay changed. Keep both versions or reload the cloud version.'),{code:'conflict'});
+   if(actual!==expectedRevision)throw Object.assign(new Error('The cloud screenplay changed. Reconciling with your preserved local edits.'),{code:'conflict'});
    if(project.exists()&&(project.data().ownerUid!==uid||project.data().app!=='scriptforge'))throw new Error('Cloud project is unavailable.');
    // Stable positional chunks. Read every changed/deleted chunk before writing.
    const changes=Array.from({length:Math.max(chunks.length,baseChunks.length)},(_,i)=>i).filter(i=>chunks[i]!==baseChunks[i]);
@@ -88,7 +88,7 @@ async function initialize() {
    const after=await get(`projects/${id}`);
    if(after?.revision===before.revision)return {project:after,chunks:items.map(x=>x.text)};
   }
-  throw new Error('The cloud screenplay is changing. Try opening it again.');
+  throw Object.assign(new Error('The cloud screenplay is changing. Retrying safely.'),{code:'merge-retry'});
  };
  async function upload(blob,kind,parentId,slot,status=()=>{}) {
   const sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))].map(n=>n.toString(16).padStart(2,'0')).join('');

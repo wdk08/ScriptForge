@@ -62,13 +62,13 @@ test('a confirmed rename and undo autosave into the same library screenplay', as
   await review(page);
   await page.locator('#cr-confirm').click();
   await expect(page.locator('#character-rename-dialog')).not.toBeVisible();
-  await expect(page.locator('#disk-save-state')).toHaveText('Saved');
+  await expect(page.locator('#save-state')).toHaveText('Saved');
   const read = () => page.evaluate(async id => {
     const { repository } = await import('/js/storage.js');
     return (await repository.get(id)).recovery.document;
   }, before.id);
   expect((await read()).elements.some(el => el.text === 'LILY (V.O.)')).toBe(true);
   await page.keyboard.press('ControlOrMeta+z');
-  await expect(page.locator('#disk-save-state')).toHaveText('Saved');
+  await expect(page.locator('#save-state')).toHaveText('Saved');
   expect(await read()).toEqual(before);
 });

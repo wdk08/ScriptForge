@@ -1,8 +1,9 @@
 import {test,expect} from '@playwright/test';
 import {createRequire} from 'node:module';
 const require=createRequire(new URL('../../../backend/functions/package.json',import.meta.url));
-process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:18080';
-process.env.FIREBASE_AUTH_EMULATOR_HOST='127.0.0.1:19099';
+const offset=Number(process.env.SCRIPTFORGE_EMULATOR_PORT_OFFSET??10000),ports={auth:9099+offset,firestore:8080+offset,functions:5001+offset,storage:9199+offset};
+process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:'+ports.firestore;
+process.env.FIREBASE_AUTH_EMULATOR_HOST='127.0.0.1:'+ports.auth;
 process.env.GCLOUD_PROJECT='demo-forgestudios';
 const {initializeApp}=require('firebase-admin/app');
 const {getFirestore,FieldValue}=require('firebase-admin/firestore');
@@ -14,7 +15,7 @@ test.beforeAll(async()=>{
 });
 test.beforeEach(async({context,page})=>{
  await context.route('**/*',route=>{const url=new URL(route.request().url());return (['127.0.0.1','localhost'].includes(url.hostname)||(url.hostname==='apis.google.com'&&route.request().resourceType()==='script'))?route.continue():route.abort();});
- await page.addInitScript(()=>{globalThis.scriptForgeEmulatorPorts={auth:19099,firestore:18080,functions:15001,storage:19199};});
+ await page.addInitScript(ports=>{globalThis.scriptForgeEmulatorPorts=ports;},ports);
  await page.goto('/');
 });
 async function register(page,suffix='writer',acknowledge=true) {
@@ -147,7 +148,7 @@ test('Google emulator authentication supports account setup and email accounts s
   await api.sdk.sendPasswordResetEmail(api.auth,email);await api.sdk.signOut(api.auth);const result=await api.sdk.signInWithEmailAndPassword(api.auth,email,password);await refreshAccount();return result.user.uid;
  },{email:owner.email,password});
  expect(returned).toBe(owner.uid);
- const codes=await (await fetch('http://127.0.0.1:19099/emulator/v1/projects/demo-forgestudios/oobCodes')).json();
+ const codes=await (await fetch('http://127.0.0.1:'+ports.auth+'/emulator/v1/projects/demo-forgestudios/oobCodes')).json();
  expect(codes.oobCodes.some(x=>x.email===owner.email&&x.requestType==='PASSWORD_RESET')).toBe(true);
  expect(codes.oobCodes.some(x=>x.email===owner.email&&x.requestType==='VERIFY_EMAIL')).toBe(true);
 });
@@ -189,6 +190,9 @@ test('an authenticated offline restart opens cached cloud recovery while backend
  await page.reload();await expect(page.locator('#pages')).toHaveAttribute('contenteditable','true');await expect(page.locator('#pages')).toContainText('Cached work');
  await page.locator('[data-type=action]').last().click();await page.keyboard.press('End');await page.keyboard.type(' offline');
  await expect(page.locator('.forge-sync-status')).toHaveAttribute('data-state','Offline');
+ // Offline is a network state, not confirmation that the newest recovery write
+ // committed. Wait for that actual durable boundary before simulating restart.
+ await expect.poll(()=>page.evaluate(()=>window.scriptForge.getFileState().recoveryCurrent)).toBe(true);
  disconnected=false;await page.evaluate(()=>localStorage.removeItem('scriptforge-test-offline'));
  await page.reload();await expect(page.locator('#pages')).toContainText('offline');await expect(page.locator('.forge-sync-status')).toHaveAttribute('data-state','Synced',{timeout:15000});
 });
@@ -209,7 +213,7 @@ test('legacy imported projects migrate automatically into one library, with cano
  const second=await browser.newContext();
  try{
   await second.route('**/*',route=>['127.0.0.1','localhost'].includes(new URL(route.request().url()).hostname)?route.continue():route.abort());
-  await second.addInitScript(()=>{globalThis.scriptForgeEmulatorPorts={auth:19099,firestore:18080,functions:15001,storage:19199};});
+  await second.addInitScript(ports=>{globalThis.scriptForgeEmulatorPorts=ports;},ports);
   const other=await second.newPage();await other.goto('http://127.0.0.1:4187/');
   await other.evaluate(async({email,password})=>{const {initializeAccount,account,refreshAccount}=await import('/js/forge-account.js');await initializeAccount();await account.api.sdk.signInWithEmailAndPassword(account.api.auth,email,password);await refreshAccount();const {prepareLibrary}=await import('/js/forge-library.js');await prepareLibrary();},{email:owner.email,password});
   await continueNotice(other);await refreshDevice(other);
@@ -283,7 +287,7 @@ test('unified-library rename and deletion retain account-scoped recovery and rea
 async function secondDevice(browser,owner){
  const context=await browser.newContext();
  await context.route('**/*',route=>['127.0.0.1','localhost'].includes(new URL(route.request().url()).hostname)?route.continue():route.abort());
- await context.addInitScript(()=>{globalThis.scriptForgeEmulatorPorts={auth:19099,firestore:18080,functions:15001,storage:19199};});
+ await context.addInitScript(ports=>{globalThis.scriptForgeEmulatorPorts=ports;},ports);
  const page=await context.newPage();await page.goto('http://127.0.0.1:4187/');
  await page.evaluate(async({email,password})=>{const {initializeAccount,account,refreshAccount}=await import('/js/forge-account.js');await initializeAccount();await account.api.sdk.signInWithEmailAndPassword(account.api.auth,email,password);await refreshAccount();},{email:owner.email,password});
  return {context,page};

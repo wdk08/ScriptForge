@@ -124,3 +124,13 @@ test('development copies remain local-only through automatic migration and direc
 test('a previously queued development copy cannot bypass the upload guard on restart',async()=>{
  const f=fixture();try{await f.records.put({...f.record,developmentCopy:{localOnly:true}});await f.sync.resume();await f.sync.flush();assert.equal(f.calls.length,0);assert.equal((await f.records.getPreference('cloud-state:'+f.record.id,{})).error.code,'development-local-only');}finally{f.sync.stop();}
 });
+test('legacy local tabs merge concurrent mirror edits without creating extra projects and preserve true overlap for review',async()=>{
+ const local=store(),cloud=mergingStore(),f=fixture();f.sync.stop();const sync=createCloudSync({store:cloud,api:f.api,uid:'writer',delay:600000,maxWait:600000}),context={user:{uid:'writer'},profile:{},autoSync:true,sync},unified=createUnifiedLibrary({local,context:()=>context,storeFor:()=>cloud});
+ try{
+  let original=await local.put(draftRecord(createDocument({elements:[createElement('action','First.'),createElement('action','Second.')]})));await unified.migrate();
+  let mirror=await cloud.get(original.id);mirror.recovery.document.elements[1].text='Mirror second';await sync.repository.put(mirror,mirror.revision);original.recovery.document.elements[0].text='Original first';original=await local.put(original,original.revision);await unified.claim(original);
+  mirror=await cloud.get(original.id);assert.deepEqual(mirror.recovery.document.elements.map(e=>e.text),['Original first','Mirror second']);assert.equal((await cloud.list()).length,1);
+  mirror.recovery.document.elements[0].text='Mirror overlap';await sync.repository.put(mirror,mirror.revision);original.recovery.document.elements[0].text='Original overlap';original=await local.put(original,original.revision);await assert.rejects(unified.claim(original),e=>e.code==='merge-conflict');
+  const review=await cloud.getPreference('merge-review:'+original.id);assert.equal(review.origin,'local-mirror');assert.equal((await cloud.list()).length,1);const choices=Object.fromEntries(review.conflicts.map(c=>[c.key,'local']));await unified.resolveMirror(original.id,choices);assert.equal((await cloud.get(original.id)).recovery.document.elements[0].text,'Original overlap');assert.equal((await local.get(original.id)).recovery.document.elements[0].text,'Original overlap');
+ }finally{sync.stop();}
+});

@@ -1,0 +1,18 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {createDocument,createElement as el,meaningfulContent} from '../js/document.js';
+import {EditorHistory,caret} from '../js/editing.js';import {sceneRange,sceneSelection,sceneFountain} from '../js/scenes.js';import {parseFountain} from '../js/fountain.js';
+const fixture=()=>createDocument({elements:[el('transition','FADE IN:'),el('scene','INT. ROOM - DAY'),el('action','**A** *quiet* _room_ 👩🏽‍💻.'),el('character','AVA'),el('parenthetical','(quietly)'),el('dialogue','***Hello***.\n\nAgain.'),el('character','BEN',{dual:true}),el('dialogue','你好.'),el('transition','CUT TO:'),el('scene','EXT. PARK - NIGHT'),el('action','Outside.'),el('scene','INT. HOUSE - DAY'),el('action','Home.')]});
+test('scene boundaries and clipboard preserve the whole complex scene and Fountain styles',()=>{const doc=fixture(),id=doc.elements[1].id,before=structuredClone(doc),range=sceneRange(doc,id),selection=sceneSelection(doc,id);assert.equal(range.end,9);assert.equal(selection.focus.id,doc.elements[8].id);const parsed=parseFountain(sceneFountain(doc,id));assert.deepEqual(meaningfulContent(parsed),meaningfulContent({...doc,elements:range.elements}));assert.deepEqual(doc,before);});
+test('scene moves, heading changes and deletion are atomic undo/redo transactions with stable IDs and numbering',()=>{
+ const doc=fixture();doc.settings={sceneNumbers:true};const first=doc.elements[1].id,second=doc.elements[9].id,last=doc.elements[11].id,original=structuredClone(doc),history=new EditorHistory(doc,caret(first));
+ for(const command of [{type:'scene',action:'move',id:first,target:second,position:'after'},{type:'scene',action:'move',id:first,target:last,position:'after'},{type:'scene',action:'heading',id:first,text:'int. renamed - night'},{type:'scene',action:'delete',id:first}]){
+  const before=structuredClone(history.current.document);history.apply(history.current.selection,command);const after=structuredClone(history.current.document);assert.deepEqual(history.undo().document,before);assert.deepEqual(history.redo().document,after);
+  assert.deepEqual(after.elements.filter(e=>e.type==='scene').map(e=>e.sceneNumber),after.elements.filter(e=>e.type==='scene').map((_,i)=>String(i+1)));
+ }
+ assert.deepEqual(doc,original);assert.ok(!history.current.document.elements.some(e=>e.id===first));
+});
+test('move to first/last and a long scene keeps every element exactly once; self-target is a no-op',()=>{
+ const doc=fixture(),first=doc.elements[1],last=doc.elements[11];doc.elements.splice(9,0,...Array.from({length:1200},(_,i)=>el('action','Action '+i)));
+ const history=new EditorHistory(doc,caret(first.id));history.apply(history.current.selection,{type:'scene',action:'move',id:first.id,target:last.id,position:'after'});assert.deepEqual(new Set(history.current.document.elements.map(e=>e.id)),new Set(doc.elements.map(e=>e.id)));assert.equal(history.current.document.elements.at(-1).text,'Action 1199');const n=history.past.length;history.apply(history.current.selection,{type:'scene',action:'move',id:first.id,target:first.id,position:'before'});assert.equal(history.past.length,n);
+});
+test('deleting the only scene leaves a valid blank editing position and preserves the title page/preamble',()=>{const scene=el('scene','INT. ROOM - DAY'),doc=createDocument({elements:[el('titleField','Title',{key:'Title'}),scene]});const h=new EditorHistory(doc,caret(scene.id));h.apply(h.current.selection,{type:'scene',action:'delete',id:scene.id});assert.equal(h.current.document.elements[0].type,'titleField');assert.equal(h.current.document.elements.at(-1).type,'action');assert.equal(h.current.selection.focus.id,h.current.document.elements.at(-1).id);});

@@ -66,3 +66,8 @@ test('checkpoints persist counters and stable IDs without rewriting entire scree
 test('a clock moved backwards cannot leave the old statistics lease permanently locked',async()=>{
  const store=createWritingStore(new IDBFactory(),'clock-lease');await store.acquire('one',1000000);const s=await store.acquire('two',1000);assert.equal(s.startedAt,1000);
 });
+test('automatic cloud merges preserve local writing totals without crediting remote words, pages or scenes',()=>{
+ const f=fixture(),t=f.tracker;t.open(f.metrics('Hello world'));t.observe(f.metrics('Hello world local'),'insert',{text:' local',prefix:'Hello world'});t.settle();const before=summarizeSegments(t.session.segments);
+ const synced={...f.metrics('Hello world local many remote words',4),scenes:['remote-scene']};t.observe(synced,'sync');const after=summarizeSegments(t.session.segments);for(const key of ['added','deleted','typed','netWords','pages','scenesCreated','scenesRemoved'])assert.equal(after[key],before[key],key);
+ const checkpoint=t.checkpoint(),resumed=resumeSession(checkpoint,f.now()+1000);assert.equal(summarizeSegments(resumed.segments).netWords,1);
+});

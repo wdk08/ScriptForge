@@ -1,3 +1,4 @@
+import {resolveCloudMerge} from './cloud-merge.js';
 import {validateDocument,newId} from './document.js';
 import {draftRecord} from './session.js';
 import {createRepository} from './storage.js';
@@ -7,7 +8,14 @@ export {encodeProject,decodeProject} from './cloud-fountain.js';
 import {encodeProject} from './cloud-fountain.js';
 export function createCloudSync({store,api,uid,onState=()=>{},delay=2000,maxWait=30000,online=()=>globalThis.navigator?.onLine!==false,enabled=()=>true,now=()=>Date.now()}) {
  let timer,maxTimer,running=false,stopped=false,queue=Promise.resolve(),backoff=2000;
- const changed=new Set(),blocked=new Set(),nextAttempts=new Map();
+ const changed=new Set(),blocked=new Set(),nextAttempts=new Map(),reconcileIds=new Set();
+ const rememberReconciliations=()=>store.setPreference('cloud-reconciliations',[...reconcileIds]);
+ let mergeTask=Promise.resolve();
+ const active=()=>{if(stopped)throw Object.assign(new Error('Synchronization stopped.'),{code:'sync-stopped'});api.requireUser(uid);};
+ function reconcile(id,choices){
+  const run=mergeTask.then(()=>resolveCloudMerge({store,api,uid,id,choices,active}));mergeTask=run.catch(()=>{});return run;
+ }
+
  const emit=async(id,status,error,details={})=>{
   const previous=await store.getPreference('cloud-state:'+id,{});
   const state={...previous,...details,id,status,error:error?{code:error.code??'unknown',message:error.message}:null,...(status==='Synced'?{lastSyncedAt:Date.now()}:{} )};
@@ -60,11 +68,14 @@ export function createCloudSync({store,api,uid,onState=()=>{},delay=2000,maxWait
     if(blocked.has(id)||(nextAttempts.get(id)??0)>now())continue;
     if(processed++>=4){timer=setTimeout(tick,delay);break;}
     const record=await store.get(id);
-    if(!record?.cloud?.pending){changed.delete(id);if(record?.cloud)await emit(id,'Synced');continue;}
+    if(!record?.cloud?.pending&&!reconcileIds.has(id)){changed.delete(id);if(record?.cloud)await emit(id,'Synced');continue;}
     try {
      if(record.developmentCopy?.localOnly)throw Object.assign(new Error('Development test copies are local-only and cannot be uploaded.'),{code:'development-local-only'});
      api.requireUser(uid);if(record.cloud.ownerUid!==uid)throw new Error('This screenplay belongs to another account.');
      const cloud=record.cloud;
+     if(reconcileIds.has(id)){
+      const merged=await reconcile(id);reconcileIds.delete(id);await rememberReconciliations();blocked.delete(id);nextAttempts.delete(id);if(merged.pending)schedule(id);else changed.delete(id);await emit(id,merged.pending?'Pending':'Synced');continue;
+     }
      await emit(id,'Syncing');
      if(record.deletedAt){
       if(cloud.revision&&!cloud.deleted)await api.call('deleteProject',{projectId:cloud.id,expectedRevision:cloud.revision});
@@ -78,16 +89,20 @@ export function createCloudSync({store,api,uid,onState=()=>{},delay=2000,maxWait
      const revision=unchanged?cloud.revision:await api.saveProject({uid,id:cloud.id,title:record.title,expectedRevision:cloud.revision,chunks,baseChunks:cloud.chunks});
      if(stopped)break;api.requireUser(uid);await queue;
      const latest=await store.get(id);
+     if(latest.cloud.id!==cloud.id||latest.cloud.revision>revision){schedule(id);continue;}
      const pending=latest.deletedAt||JSON.stringify(encodeProject(latest.recovery.document))!==JSON.stringify(chunks)||latest.title!==record.title;
      await store.setPreference('cloud-base:'+id,{...latest.cloud,revision,chunks,title:record.title,pending:Boolean(pending),savedLocalRevision:pending?record.revision:latest.revision});
      if(pending)schedule(id);else changed.delete(id);
      nextAttempts.delete(id);backoff=2000;await emit(id,pending?'Pending':'Synced');
     } catch(error) {
      if(stopped)break;
-     const transient=['unavailable','deadline-exceeded','functions/unavailable','auth/network-request-failed'].includes(error.code);
+     if(['conflict','functions/aborted'].includes(error.code)&&api.loadProject){
+      try{const merged=await reconcile(id);blocked.delete(id);nextAttempts.delete(id);if(merged.pending)schedule(id);else changed.delete(id);await emit(id,merged.pending?'Pending':'Synced');continue;}catch(cause){error=cause;}
+     }
+     const transient=['unavailable','deadline-exceeded','functions/unavailable','auth/network-request-failed','merge-retry'].includes(error.code);
      if(!transient)blocked.add(id);
      if(transient){nextAttempts.set(id,now()+backoff);backoff=Math.min(backoff*2,60000);}
-     await emit(id,error.code==='conflict'||error.code==='functions/aborted'?'Conflict detected':'Sync failed',error,{retryAt:nextAttempts.get(id)??null});
+     await emit(id,['conflict','functions/aborted','merge-conflict','remote-deleted','delete-conflict','incompatible'].includes(error.code)?'Conflict detected':'Sync failed',error,{retryAt:nextAttempts.get(id)??null});
     }
    }
   } finally {
@@ -97,11 +112,21 @@ export function createCloudSync({store,api,uid,onState=()=>{},delay=2000,maxWait
   }
  }
  return {repository,flush,schedule,
+  async reconcile(id,choices){
+   reconcileIds.add(id);await rememberReconciliations();
+   try{const result=await reconcile(id,choices);reconcileIds.delete(id);await rememberReconciliations();blocked.delete(id);nextAttempts.delete(id);if(result.pending)schedule(id);else changed.delete(id);await emit(id,result.pending?'Pending':'Synced');return result;}
+   catch(error){
+    if(['unavailable','deadline-exceeded','functions/unavailable','auth/network-request-failed','merge-retry'].includes(error.code)){blocked.delete(id);nextAttempts.set(id,now()+backoff);backoff=Math.min(backoff*2,60000);schedule(id);await emit(id,'Sync failed',error,{retryAt:nextAttempts.get(id)});}
+    else{blocked.add(id);await emit(id,'Conflict detected',error);}
+    throw error;
+   }
+  },
   async block(id,error,status='Conflict detected'){blocked.add(id);await emit(id,status,error);},
   async retry(id){blocked.delete(id);nextAttempts.delete(id);await emit(id,'Pending');schedule(id);},
   async resume(){
-   const ids=new Set([...(await store.list()).filter(item=>item.cloud?.pending).map(item=>item.id),...await store.getPreference('cloud-deletions',[])]);
-   for(const id of ids){const state=await store.getPreference('cloud-state:'+id,{});if(state.error&&!['unavailable','deadline-exceeded','functions/unavailable','auth/network-request-failed'].includes(state.error.code))blocked.add(id);if(state.retryAt&&state.error&&!blocked.has(id))nextAttempts.set(id,state.retryAt);changed.add(id);}
+   for(const id of await store.getPreference('cloud-reconciliations',[]))reconcileIds.add(id);
+   const ids=new Set([...(await store.list()).filter(item=>item.cloud?.pending).map(item=>item.id),...await store.getPreference('cloud-deletions',[]),...reconcileIds]);
+   for(const id of ids){const state=await store.getPreference('cloud-state:'+id,{});if(state.error&&!['unavailable','deadline-exceeded','functions/unavailable','auth/network-request-failed','merge-retry'].includes(state.error.code))blocked.add(id);if(state.retryAt&&state.error&&!blocked.has(id))nextAttempts.set(id,state.retryAt);changed.add(id);}
    if(changed.size)schedule([...changed][0]);
   },
   stop(){stopped=true;clearTimeout(timer);clearTimeout(maxTimer);},
